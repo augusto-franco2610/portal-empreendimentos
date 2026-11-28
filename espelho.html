@@ -1144,48 +1144,92 @@ function iniciar(DATA) {
     const sg = new THREE.Group(); sg.scale.setScalar(ESC); scene.add(sg);
     const cx = (w, h, d, m, x, y, z, sombra = true, giro = 0) => { const me = caixa(w, h, d, m, x, y, z, sombra, sg); me.rotation.y = giro; return me; };
     const asf = mat(0x47494D), grama = mat(0x4E7A3E), calc = mat(0xBDB6A8), faixa = mat(0xE8E8E8);
-    // desnível (maquete): estrada, garagens e visitantes no nível da rua; torres, praça e lazer num platô 6 m abaixo,
-    // com muro de arrimo atrás das garagens e a encosta da mata subindo nos fundos
-    const NIV = -6;
+    // desnível pela implantação 897-22 FL09 R02 (cotas dos caminhos) e pela maquete do stand (foto de 28/11/2026):
+    // B1 num platô na cota ~810, a praça da rampa circular na ~805 e a B2 na ~802, 8 m abaixo da B1.
+    // A rua desce da B1 para a B2 (o estacionamento de visitantes ao lado da B2 fica abaixo da cobertura da garagem);
+    // a cota da rua não está na planta: estimada com as torres uns 6 m abaixo da rua nas pontas.
+    const NB1 = -6, NPR = -11, NB2 = -14, NIV = NB1;
+    const yRua = (x) => (x >= 15 ? 0 : x <= -20 ? -8 : -8 * (15 - x) / 35);
+    const degrau = (v, p) => Math.round(v / p) * p;
+    const hPlato = (x, z) => {
+      let h;
+      if (x >= 3) h = NB1; else if (x <= -5) h = NB2; else h = degrau(NB2 + (NB1 - NB2) * (x + 5) / 8, 2);   // taludes em degraus entre as torres
+      if (Math.hypot(x - 1.4, z - 6) < 13.5) h = NPR;                                                           // praça ao pé da rampa circular
+      else if (Math.hypot(x - 1.4, z - 6) < 16) h = Math.max(h, NPR);
+      if (x < -5 && z > 4) h = Math.min(yRua(x) - 0.2, degrau(NB2 + (z - 4) * 0.75, 1.5));                    // terraços da B2 subindo até o estacionamento
+      if (z < -27) h = h + Math.min(1, (-27 - z) / 13) * (0 - h);                                               // encosta da mata nos fundos
+      return h;
+    };
     chao.visible = false;
     const mChao = mat(0x34472F);
-    cx(1125, 0.1, 2400, mChao, -637.5, -0.05, 0, false); cx(1125, 0.1, 2400, mChao, 637.5, -0.05, 0, false);
+    cx(1125, 0.1, 2400, mChao, -637.5, -8.05, 0, false); cx(1125, 0.1, 2400, mChao, 637.5, -0.05, 0, false);
     cx(150, 0.1, 1161, mChao, 0, -0.05, -619.5, false); cx(150, 0.1, 1165, mChao, 0, -0.05, 617.5, false);
-    cx(150, 0.1, 22, grama, 0, 0.05, 24, false);                                      // faixa da frente, nível da rua
-    cx(150, 0.1, 40, grama, 0, NIV + 0.05, -7, false);                                // platô das torres
-    cx(150, -NIV, 0.8, mat(0xA9A7A2), 0, NIV / 2, 13, true);                         // muro de arrimo
-    [-75, 75].forEach((x) => cx(0.8, -NIV, 40, mat(0x6B5A48), x, NIV / 2, -7, true)); // taludes laterais
-    const encosta = caixa(150, 0.4, Math.hypot(12, -NIV), grama, 0, NIV / 2, -33, true, sg); encosta.rotation.x = Math.atan2(-NIV, 12);
+    cx(0.8, 8, 1161, mat(0x6B5A48), -75, -4, -619.5, true);                                     // talude na divisa, fundos
+    // platô em malha: verde no plano, cinza-claro nos arrimos (degraus)
+    {
+      const nx = 300, nz = 106, geo = new THREE.PlaneGeometry(150, 53, nx, nz); geo.rotateX(-Math.PI / 2);
+      const p = geo.attributes.position, cores = [];
+      const cG = new THREE.Color(0x4E7A3E), cM = new THREE.Color(0xBDBAB2);
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i) - 13.5; p.setZ(i, z); p.setY(i, hPlato(x, z)); }
+      geo.computeVertexNormals();
+      const nrm = geo.attributes.normal;
+      for (let i = 0; i < p.count; i++) { const c = nrm.getY(i) > 0.75 ? cG : cM; cores.push(c.r, c.g, c.b); }
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(cores, 3));
+      const me = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 })); me.receiveShadow = true; sg.add(me);
+      // guarda-corpos escuros na borda dos degraus (maquete)
+      for (let x = -74; x < 74; x += 1.5) for (let z = -26; z < 12; z += 1.5) {
+        const h = hPlato(x, z), hx = hPlato(x + 1.5, z), hz = hPlato(x, z + 1.5);
+        if (h - hx > 1.2) cx(0.06, 1.1, 1.5, mat(0x2A2A2C), x + 0.75, h + 0.55, z, false);
+        if (hx - h > 1.2) cx(0.06, 1.1, 1.5, mat(0x2A2A2C), x + 0.75, hx + 0.55, z, false);
+        if (h - hz > 1.2) cx(1.5, 1.1, 0.06, mat(0x2A2A2C), x, h + 0.55, z + 0.75, false);
+        if (hz - h > 1.2) cx(1.5, 1.1, 0.06, mat(0x2A2A2C), x, hz + 0.55, z + 0.75, false);
+      }
+    }
+    // faixa da frente no nível da rua e muro de arrimo atrás das garagens, acompanhando a descida da rua
+    for (let x = -75; x < 75; x += 5) {
+      const xc = x + 2.5, yr = yRua(xc), hb = hPlato(xc, 12.6);
+      cx(5.05, 0.1, 10.6, grama, xc, yr + 0.05, 29.7, false);
+      if (!((xc > -26.6 && xc < 10.3) || (xc > 17.2 && xc < 37.8))) cx(5.05, 0.1, 11.4, grama, xc, yr + 0.05, 18.7, false);
+      cx(5.05, yr - hb + 0.2, 0.8, mat(0xA9A7A2), xc, (yr + hb) / 2, 13, true);
+    }
+    [-75, 75].forEach((x) => { const hb = x < 0 ? NB2 : NB1, yt = x < 0 ? -8 : 0; cx(0.8, yt - hb, 40, mat(0x6B5A48), x, (yt + hb) / 2, -7, true); });   // taludes laterais
     void asf; void faixa;
-    // Estrada Velha da Boiada em curva, pela implantação 897-22 FL09 R02: o alinhamento do lote desce da esquerda (E1)
-    // para a direita (D, C1), então a estrada fica mais perto da B2 do que da B1
+    // Estrada Velha da Boiada em curva, pela implantação 897-22 FL09 R02, descendo da B1 para a B2
     const EIXO = [[-140, 41], [-58.5, 39.7], [-30.5, 38.7], [3.4, 36.4], [39.8, 31.8], [60.4, 27.9], [140, 13]];
     for (let k = 0; k < EIXO.length - 1; k++) {
-      const [x0, z0] = EIXO[k], [x1, z1] = EIXO[k + 1], L = Math.hypot(x1 - x0, z1 - z0), ang = -Math.atan2(z1 - z0, x1 - x0);
-      cx(L + 0.6, 0.1, 10, mat(0x2F3034), (x0 + x1) / 2, 0.06, (z0 + z1) / 2, false, ang);
-      cx(L + 0.6, 0.3, 2.2, calc, (x0 + x1) / 2 - Math.sin(-ang) * 0, 0.15, (z0 + z1) / 2 - 6.1, false, ang);       // calçada do lado do condomínio
-      for (let t = 6; t < L; t += 12) cx(4.5, 0.04, 0.3, mat(0xEDEDED), x0 + (x1 - x0) * t / L, 0.13, z0 + (z1 - z0) * t / L, false, ang);
+      const [xa, za] = EIXO[k], [xb, zb] = EIXO[k + 1], Lt = Math.hypot(xb - xa, zb - za), ang = -Math.atan2(zb - za, xb - xa);
+      const n = Math.max(1, Math.ceil(Lt / 4));
+      for (let j = 0; j < n; j++) {
+        const t0 = j / n, t1 = (j + 1) / n, x0 = xa + (xb - xa) * t0, z0 = za + (zb - za) * t0, x1 = xa + (xb - xa) * t1, z1 = za + (zb - za) * t1;
+        const L = Math.hypot(x1 - x0, z1 - z0), xm = (x0 + x1) / 2, zm = (z0 + z1) / 2, yr = yRua(xm);
+        cx(L + 0.3, 0.1, 10, mat(0x2F3034), xm, yr + 0.06, zm, false, ang);
+        cx(L + 0.3, 0.3, 2.2, calc, xm, yr + 0.15, zm - 6.1, false, ang);
+        if (j % 3 === 1) cx(4.5, 0.04, 0.3, mat(0xEDEDED), xm, yr + 0.13, zm, false, ang);
+      }
     }
-    const pl = placa('☰ ESTRADA', 'Velha da Boiada · frente', '#FFD27A'); pl.position.set(-30, 5.5, 18); pl.scale.set(11, 3.4, 1);
-    // frente pela implantação 897-22 FL09 R02 e pela maquete do stand (vídeo de 26/11/2026): dois edifícios-garagem
-    // baixos de concreto cinza ao longo da estrada (cobertura com vagas e guarda-corpo escuro), praça circular com
+    const pl = placa('☰ ESTRADA', 'Velha da Boiada · frente', '#FFD27A'); pl.position.set(-30, 5.5 + yRua(-75) * ESC, 18); pl.scale.set(11, 3.4, 1);
+    // frente pela implantação FL09 R02 e pela maquete do stand: dois edifícios-garagem baixos de concreto cinza ao longo
+    // da estrada (cobertura com vagas e guarda-corpo escuro), em degraus acompanhando a rua, praça circular com
     // arquibancada entre as torres, estacionamento de visitantes nas pontas e portaria com totem marrom e marquise branca
     const mConc = mat(0xB3B2AE, { roughness: 0.9 }), mConcEsc = mat(0x8E8D89), mGuardaEsc = mat(0x2A2A2C);
-    const garagem = (x0, x1, z0, z1) => {
-      // garagem enterrada: dois pavimentos no desnível, cobertura com vagas no nível da rua
-      const w = x1 - x0, d = z1 - z0, xc = (x0 + x1) / 2, zc = (z0 + z1) / 2, h = 0.14;
-      cx(w, -NIV, d, mConc, xc, NIV / 2, zc);
-      cx(w + 0.1, 1.1, d + 0.1, mConcEsc, xc, NIV + 1.9, zc); cx(w + 0.1, 1.1, d + 0.1, mConcEsc, xc, NIV + 4.1, zc);   // aberturas dos pavimentos
-      cx(w, 0.08, d, mat(0x9C9B97), xc, h + 0.04, zc, false);
-      for (let x = x0 + 1.5; x < x1 - 1; x += 2.6) { cx(0.1, 0.02, 4.6, mat(0xF2F2F2), x, h + 0.1, z0 + 2.6, false); cx(0.1, 0.02, 4.6, mat(0xF2F2F2), x, h + 0.1, z1 - 2.6, false); }
-      [z0, z1].forEach((z) => cx(w, 1.1, 0.12, mGuardaEsc, xc, h + 0.6, z));
-      [x0, x1].forEach((x) => cx(0.12, 1.1, d, mGuardaEsc, x, h + 0.6, zc));
-      cx(w, 0.5, 0.9, mat(0x5E8F45), xc, h + 0.3, z1 - 0.6);                                          // jardineira
+    const garagem = (gx0, gx1, z0, z1) => {
+      const n = Math.max(1, Math.round((gx1 - gx0) / 7));
+      for (let j = 0; j < n; j++) {
+        const x0 = gx0 + (gx1 - gx0) * j / n, x1 = gx0 + (gx1 - gx0) * (j + 1) / n;
+        const w = x1 - x0, d = z1 - z0, xc = (x0 + x1) / 2, zc = (z0 + z1) / 2, yr = yRua(xc), hb = Math.min(hPlato(xc, 12), yr - 6), h = yr + 0.14;
+        cx(w, yr - hb, d, mConc, xc, (yr + hb) / 2, zc);
+        for (let y = hb + 1.9; y < yr - 1; y += 2.9) cx(w + 0.1, 1.1, d + 0.1, mConcEsc, xc, y, zc);   // aberturas dos pavimentos
+        cx(w, 0.08, d, mat(0x9C9B97), xc, h + 0.04, zc, false);
+        for (let x = x0 + 1.5; x < x1 - 1; x += 2.6) { cx(0.1, 0.02, 4.6, mat(0xF2F2F2), x, h + 0.1, z0 + 2.6, false); cx(0.1, 0.02, 4.6, mat(0xF2F2F2), x, h + 0.1, z1 - 2.6, false); }
+        [z0, z1].forEach((z) => cx(w, 1.1, 0.12, mGuardaEsc, xc, h + 0.6, z));
+        if (j === 0) cx(0.12, 1.1, d, mGuardaEsc, x0, h + 0.6, zc);
+        if (j === n - 1) cx(0.12, 1.1, d, mGuardaEsc, x1, h + 0.6, zc);
+        cx(w, 0.5, 0.9, mat(0x5E8F45), xc, h + 0.3, z1 - 0.6);                                          // jardineira
+      }
     };
     garagem(-26.6, 10.3, 13.1, 24.4); garagem(17.2, 37.8, 13.1, 24.4);
-    // estacionamento de visitantes nas pontas, no nível da rua
-    [[-58.5, -38, 25.5], [39, 57, 15.5], [39, 57, 22]].forEach(([x0, x1, z]) => { cx(x1 - x0, 0.14, 6.4, mat(0x6E6F72), (x0 + x1) / 2, 0.08, z, false); for (let x = x0 + 1.2; x < x1; x += 2.5) cx(0.1, 0.03, 4.8, mat(0xF2F2F2), x, 0.17, z + 0.6, false); });
-    // portaria (maquete: totem marrom escuro com o nome, marquise branca e portão), no acesso "E" da implantação
+    // estacionamento de visitantes nas pontas, no nível da rua (o da B2 mais baixo)
+    [[-58.5, -38, 25.5], [39, 57, 15.5], [39, 57, 22]].forEach(([x0, x1, z]) => { const yr = yRua((x0 + x1) / 2); cx(x1 - x0, 0.14, 6.4, mat(0x6E6F72), (x0 + x1) / 2, yr + 0.08, z, false); for (let x = x0 + 1.2; x < x1; x += 2.5) cx(0.1, 0.03, 4.8, mat(0xF2F2F2), x, yr + 0.17, z + 0.6, false); });
     const texNome = (() => {
       const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d');
       g.fillStyle = '#4A3A30'; g.fillRect(0, 0, 512, 256);
@@ -1193,28 +1237,26 @@ function iniciar(DATA) {
       g.font = '700 92px Georgia, serif'; g.fillText('Bosque', 270, 180); g.font = '600 22px Montserrat, sans-serif'; g.fillText('J U N D I A Í', 270, 214);
       const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
     })();
+    const yP = yRua(-32);
     const totem = new THREE.Mesh(new THREE.BoxGeometry(6.5, 6.5, 1.4), [mat(0x4A3A30), mat(0x4A3A30), mat(0x4A3A30), mat(0x4A3A30), new THREE.MeshStandardMaterial({ map: texNome, roughness: 0.8 }), mat(0x4A3A30)]);
-    totem.position.set(-36.5, 3.25, 31); totem.castShadow = true; sg.add(totem);
-    cx(8, 0.45, 5, mat(0xF2F0EC), -30.5, 4.2, 30.4);                                   // marquise
-    cx(3.2, 3.4, 3, mat(0x8A5A38), -28.8, 1.7, 29.8);                                     // guarita revestida de madeira
-    for (let k = 0; k < 9; k++) cx(0.12, 2.2, 0.12, mat(0x2A2B2D), -34.5 + k * 0.6, 1.1, 32);   // portão
-    // ---- detalhes da maquete do stand (vídeo de 26/11/2026) ----
-    // rampa circular (cilindro branco com faixas em espiral) entre as garagens, cobertura com vagas no nível da rua,
-    // e arquibancada em semicírculo descendo para o platô das torres
-    const mBranco = mat(0xEFEEEA), mFaixa = mat(0x9E9C97);
-    const rampa = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 7.5, -NIV, 48), mBranco); rampa.position.set(1.4, NIV / 2, 6); rampa.castShadow = rampa.receiveShadow = true; sg.add(rampa);
-    for (let k = 0; k < 4; k++) { const anel = new THREE.Mesh(new THREE.CylinderGeometry(7.56, 7.56, 0.35, 48, 1, true), mFaixa); anel.position.set(1.4, NIV + 1 + k * 1.3, 6); anel.rotation.z = 0.05; sg.add(anel); }
-    const tampa = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 7.5, 0.12, 48), mat(0x9C9B97)); tampa.position.set(1.4, 0.06, 6); sg.add(tampa);
-    const parap = new THREE.Mesh(new THREE.CylinderGeometry(7.6, 7.6, 1.0, 48, 1, true), mBranco); parap.position.set(1.4, 0.5, 6); sg.add(parap);
-    [8.6, 9.8, 11, 12.2].forEach((r, k) => { const h = (4 - k) * 0.9; const d = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 48, 1, false, Math.PI * 0.5, Math.PI), mat(k % 2 ? 0xE6E4DF : 0xD6D3CC)); d.position.set(1.4, NIV + h / 2, 6); d.receiveShadow = true; sg.add(d); });
-    // árvore com copa colorida (maquete: copas verdes, brancas floridas, amarelas e avermelhadas), em metros e na altura certa
+    totem.position.set(-36.5, yP + 3.25, 31); totem.castShadow = true; sg.add(totem);
+    cx(8, 0.45, 5, mat(0xF2F0EC), -30.5, yP + 4.2, 30.4);                                   // marquise
+    cx(3.2, 3.4, 3, mat(0x8A5A38), -28.8, yP + 1.7, 29.8);                                     // guarita revestida de madeira
+    for (let k = 0; k < 9; k++) cx(0.12, 2.2, 0.12, mat(0x2A2B2D), -34.5 + k * 0.6, yP + 1.1, 32);   // portão
+    // rampa circular (cilindro branco com faixas) da cobertura das garagens até a praça, e arquibancada em semicírculo
+    const mBranco = mat(0xEFEEEA), mFaixa = mat(0x9E9C97), yRot = degrau(yRua(1.4), 0.5), hRot = yRot - NPR;
+    const rampa = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 7.5, hRot, 48), mBranco); rampa.position.set(1.4, NPR + hRot / 2, 6); rampa.castShadow = rampa.receiveShadow = true; sg.add(rampa);
+    for (let k = 0; k < 5; k++) { const anel = new THREE.Mesh(new THREE.CylinderGeometry(7.56, 7.56, 0.35, 48, 1, true), mFaixa); anel.position.set(1.4, NPR + 1 + k * hRot / 5.5, 6); anel.rotation.z = 0.05; sg.add(anel); }
+    const tampa = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 7.5, 0.12, 48), mat(0x9C9B97)); tampa.position.set(1.4, yRot + 0.06, 6); sg.add(tampa);
+    const parap = new THREE.Mesh(new THREE.CylinderGeometry(7.6, 7.6, 1.0, 48, 1, true), mBranco); parap.position.set(1.4, yRot + 0.5, 6); sg.add(parap);
+    [8.6, 9.8, 11, 12.2].forEach((r, k) => { const h = (4 - k) * 0.9; const d = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 48, 1, false, Math.PI * 0.5, Math.PI), mat(k % 2 ? 0xE6E4DF : 0xD6D3CC)); d.position.set(1.4, NPR + h / 2, 6); d.receiveShadow = true; sg.add(d); });
     const copas = [0x4F8A3C, 0x3F7A34, 0x6FA34A, 0xE8E4DA, 0xD9C94A, 0xB5553A, 0x8DBF5A];
-    const arv = (x, z, y = NIV, s = 1) => {
+    const arv = (x, z, y = hPlato(x, z), s = 1) => {
       cx(0.35 * s, 2.6 * s, 0.35 * s, mat(0x5A4330), x, y + 1.3 * s, z);
       const c = new THREE.Mesh(new THREE.IcosahedronGeometry(2.1 * s, 1), mat(copas[Math.floor(rnd() * copas.length)], { roughness: 0.9 }));
       c.position.set(x, y + 3.6 * s, z); c.scale.y = 0.85; c.castShadow = true; sg.add(c);
     };
-    const palma = (x, z, y = NIV) => {
+    const palma = (x, z, y = hPlato(x, z)) => {
       cx(0.3, 6, 0.3, mat(0x8A6A48), x, y + 3, z);
       for (let k = 0; k < 7; k++) { const f = new THREE.Mesh(new THREE.ConeGeometry(0.5, 3.4, 4), mat(0x3F8A3A)); f.position.set(x + Math.cos(k / 7 * 6.28) * 1.2, y + 5.8, z + Math.sin(k / 7 * 6.28) * 1.2); f.rotation.z = Math.cos(k / 7 * 6.28) * 1.2; f.rotation.x = -Math.sin(k / 7 * 6.28) * 1.2; sg.add(f); }
     };
@@ -1227,28 +1269,32 @@ function iniciar(DATA) {
     cx(0.4, 1.2, 14, mat(0x2A2A2C), 48, NIV + 0.6, -14);                                             // guarda-corpo do deck
     cx(9, 0.2, 16, mat(0xDCC79A), 58, NIV + 0.12, 4, false);                                         // quadra de areia
     cx(9.2, 1.4, 0.06, mat(0xF2F2F2), 58, NIV + 1.3, 4);
-    cx(16, 0.22, 10, mat(0x6B5A8A), -60, NIV + 0.13, -14, false);                                    // quadra poliesportiva junto à B1
-    for (const [w, d, x, z] of [[16, 0.15, -60, -18.9], [16, 0.15, -60, -9.1], [0.15, 10, -67.9, -14], [0.15, 10, -52.1, -14], [0.15, 10, -60, -14]]) cx(w, 0.03, d, mat(0xF2C94C), x, NIV + 0.26, z, false);
-    const perg = (x, z) => { for (const [a, b] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) cx(0.25, 2.6, 0.25, mat(0x7A5136), x + a, NIV + 1.3, z + b); for (let k = -2; k <= 2; k += 0.5) cx(4.6, 0.16, 0.18, mat(0x8A5E3C), x, NIV + 2.7, z + k); };
+    cx(16, 0.22, 10, mat(0x6B5A8A), -60, NB2 + 0.13, -14, false);                                    // quadra poliesportiva junto à B1
+    for (const [w, d, x, z] of [[16, 0.15, -60, -18.9], [16, 0.15, -60, -9.1], [0.15, 10, -67.9, -14], [0.15, 10, -52.1, -14], [0.15, 10, -60, -14]]) cx(w, 0.03, d, mat(0xF2C94C), x, NB2 + 0.26, z, false);
+    const perg = (x, z, NIV = hPlato(x, z)) => { for (const [a, b] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) cx(0.25, 2.6, 0.25, mat(0x7A5136), x + a, NIV + 1.3, z + b); for (let k = -2; k <= 2; k += 0.5) cx(4.6, 0.16, 0.18, mat(0x8A5E3C), x, NIV + 2.7, z + k); };
     perg(-50, -2); perg(66, 8);
     // caminhos e jardineiras escalonadas em volta das torres, escada e rampa em zigue-zague da rua até o platô
-    cx(150, 0.16, 2.2, mat(0xD9D5CC), 0, NIV + 0.08, 11.2, false);                                   // calçada ao pé do arrimo
-    [[2, 0.8], [3.5, 1.6]].forEach(([dz, h]) => cx(150, h, 1.3, mat(0xEAE8E3), 0, NIV + h / 2, 12.9 - dz - 1.2, true));
+    for (let x = -75; x < 75; x += 5) {
+      const xc = x + 2.5, hb = hPlato(xc, 11.2); if (Math.hypot(xc - 1.4, 11.2 - 6) < 12.5 || (xc < -5 && hb > NB2 + 0.5)) continue;
+      cx(5.05, 0.16, 2.2, mat(0xD9D5CC), xc, hb + 0.08, 11.2, false);                                   // calçada ao pé do arrimo
+      [[2, 0.8], [3.5, 1.6]].forEach(([dz, h]) => cx(5.05, h, 1.3, mat(0xEAE8E3), xc, hb + h / 2, 12.9 - dz - 1.2, true));
+    }
     for (let k = 0; k < 3; k++) { const r = caixa(1.8, 0.25, 7.2, mat(0xD9D5CC), 0, 0, 0, true, sg); r.position.set(13.7 + (k % 2 ? 1.6 : -1.6), NIV + (k + 0.5) * (-NIV / 3), 9.2); r.rotation.x = (k % 2 ? 1 : -1) * 0.28; }
-    for (let k = 0; k < 12; k++) cx(3, 0.5 * (k + 1), 0.45, mat(0xDAD7D0), -27.5, NIV + 0.25 * (k + 1), 12.4 - k * 0.45);   // escada junto à portaria
     // gramado do platô com árvores coloridas, fora das torres, quadras e deck
     const livre = (x, z) => !(Math.hypot(x + 31, z - 5) < 23 || Math.hypot(x - 27, z + 6) < 23 || (x > 45 && z > -24 && z < 14) || (x < -48 && z > -22 && z < 2) || Math.hypot(x - 1.4, z - 6) < 13 || z > 9.5);
-    for (let i = 0, n = 0; i < 400 && n < 45; i++) { const x = -72 + rnd() * 144, z = -26 + rnd() * 34; if (!livre(x, z)) continue; arv(x, z, NIV, 0.55 + rnd() * 0.35); n++; }
-    for (let i = 0; i < 40; i++) { const x = -72 + rnd() * 144, z = -38 + rnd() * 10; arv(x, z, NIV + Math.max(0, (-28 - z) / 12) * -NIV, 0.8 + rnd() * 0.5); }
+    for (let i = 0, n = 0; i < 400 && n < 45; i++) { const x = -72 + rnd() * 144, z = -26 + rnd() * 34; if (!livre(x, z)) continue; arv(x, z, hPlato(x, z), 0.55 + rnd() * 0.35); n++; }
+    for (let i = 0; i < 40; i++) { const x = -72 + rnd() * 144, z = -38 + rnd() * 10; arv(x, z, hPlato(x, z), 0.8 + rnd() * 0.5); }
     // mata preservada ao fundo, árvores do paisagismo e casas do Castanho do outro lado da estrada
     const nArv = scene.children.length;
-    for (let i = 0; i < 120; i++) { const x = -70 + rnd() * 140, z = -16 - rnd() * 38; arvore(x, z, 1.2 + rnd() * 0.9); }
-    [[-60, 22], [-46, 22], [-20, 25], [20, 25], [48, 18], [-66, 17]].forEach(([x, z], i) => arvore(x * ESC, z * ESC, 0.9 + (i % 3) * 0.15));
-    for (let i = 0; i < 40; i++) { const a = rnd() * Math.PI * 2, d = 75 + rnd() * 60; const x = Math.cos(a) * d, z = Math.sin(a) * d; if (z > 4 && z < 30 && Math.abs(x) < 80) continue; arvore(x, z, 1 + rnd() * 0.8); }
+    const yFora = (xs) => (xs / ESC < -75 ? -8 : 0) * ESC;
+    const arvoreY = (x, z, s, y) => { const n0 = scene.children.length; arvore(x, z, s); scene.children.slice(n0).forEach((o) => { o.position.y += y; }); };
+    for (let i = 0; i < 120; i++) { const x = -70 + rnd() * 140, z = -16 - rnd() * 38; arvoreY(x, z, 1.2 + rnd() * 0.9, yFora(x)); }
+    [[-60, 22], [-46, 22], [-20, 25], [20, 25], [48, 18], [-66, 17]].forEach(([x, z], i) => arvoreY(x * ESC, z * ESC, 0.9 + (i % 3) * 0.15, yRua(x) * ESC));
+    for (let i = 0; i < 40; i++) { const a = rnd() * Math.PI * 2, d = 75 + rnd() * 60; const x = Math.cos(a) * d, z = Math.sin(a) * d; if (z > 4 && z < 30 && Math.abs(x) < 80) continue; arvoreY(x, z, 1 + rnd() * 0.8, yFora(x)); }
     const telhaM = mat(0xA9553A), casaM = mat(0xE8E1D4);
     for (let i = 0; i < 22; i++) {
       const x = -70 + i * 6.5 + rnd() * 2, z = 19 + rnd() * 8;
-      const g2 = new THREE.Group(); g2.position.set(x, 0, z); g2.rotation.y = (rnd() - 0.5) * 0.3; g2.scale.setScalar(0.55 + rnd() * 0.2); scene.add(g2);
+      const g2 = new THREE.Group(); g2.position.set(x, yRua(x / ESC) * ESC, z); g2.rotation.y = (rnd() - 0.5) * 0.3; g2.scale.setScalar(0.55 + rnd() * 0.2); scene.add(g2);
       caixa(7, 2.4, 5.5, casaM, 0, 1.2, 0, true, g2);
       const t = new THREE.Mesh(new THREE.ConeGeometry(5.2, 1.6, 4), telhaM); t.position.y = 3.2; t.rotation.y = Math.PI / 4; t.scale.set(1, 1, 0.75); t.castShadow = true; g2.add(t);
     }
@@ -1264,7 +1310,7 @@ function iniciar(DATA) {
     const CORES = { bege: 0xE3E2DE, cinza: 0x76716D, tijolo: 0x4B3426, madeira: 0x5A3D2E, coroa: 0xCFCDC8 };
     Object.entries(TORRES).forEach(([bloco, T]) => {
       const bc = cfg.blocos[bloco];
-      const g = new THREE.Group(); g.scale.setScalar(ESC); g.position.y = NIV * ESC; scene.add(g); blocosGrupo[bloco] = g;
+      const g = new THREE.Group(); g.scale.setScalar(ESC); g.position.y = (bloco === 'B2' ? NB2 : NB1) * ESC; scene.add(g); blocosGrupo[bloco] = g;
       const NIVS = bc.andares.length, H = B + NIVS * FH;
       const tl = texLajes(NIVS);
       const mBege = mat(CORES.bege, { map: tl }), mCinza = mat(CORES.cinza, { map: tl }), mTij = mat(CORES.tijolo, { roughness: 0.85 }), mCoroa = mat(CORES.coroa);
