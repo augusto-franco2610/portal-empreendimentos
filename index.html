@@ -1013,6 +1013,9 @@ input[type=text], input[type=email], input[type=password], input[type=number], i
   .nav a::after { transform-origin: left center; transform: translate(-10px, -50%) scale(.6, .8); filter: blur(6px); transition: opacity .25s, transform .5s var(--mola), filter .35s; }
   .nav a:hover::after, .nav a:focus-visible::after { transform: translate(0, -50%) scale(1); filter: none; }
 }
+/* selos do card não ficam por baixo do botão Comparar (29/11/2026) */
+.card .foto .tags { right: 96px; }
+.card .foto .tags .chip { white-space: normal; line-height: 1.35; }
 </style>
 <div id="app" aria-live="polite"></div>
 <div id="toasts" role="status" aria-live="polite"></div>
@@ -2364,10 +2367,10 @@ window.rotUn = (torre, numero, sep = ', unidade ') => (String(torre) === 'Casas'
         </div>
       </div>
       <div class="botoes">
-        <a class="btn" href="#/e/${esc(e.slug)}">Ver empreendimento</a>
-        <a class="btn prim" href="#/simulador?emp=${e.id}">Simular financiamento</a>
-        ${tab ? `<a class="btn" href="#/e/${esc(e.slug)}?sec=tabela">${IC.tabela}Consultar tabela</a>` : ''}
-        ${e.apresentacao ? `<button class="btn" data-baixar="${e.apresentacao.id}">${IC.baixar}Baixar apresentação</button>` : ''}
+        <a class="btn" href="#/e/${esc(e.slug)}">Ver detalhes</a>
+        <a class="btn prim" href="#/simulador?emp=${e.id}">${IC.calc}Simular</a>
+        ${tab ? `<a class="btn" href="#/e/${esc(e.slug)}?sec=tabela">${IC.tabela}Tabela</a>` : ''}
+        ${e.apresentacao ? `<button class="btn" data-baixar="${e.apresentacao.id}" aria-label="Baixar apresentação">${IC.baixar}Apresentação</button>` : ''}
       </div>
     </article>`;
   }
