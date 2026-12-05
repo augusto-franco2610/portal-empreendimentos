@@ -1027,9 +1027,9 @@ input[type=text], input[type=email], input[type=password], input[type=number], i
  * Motor de cálculo do simulador (compartilhado entre servidor e navegador).
  *
  * Regras vindas do "Simulador MCMV" do Franco (nota "Preferência - Simulador MCMV"):
- *  - Prestação sempre pela Tabela Price.
+ *  - Prestação pela Tabela Price (padrão) ou pela SAC, à escolha do corretor.
  *  - Financiamento calculado sobre o VALOR DE AVALIAÇÃO e limitado pela renda.
- *  - Entrada = valor de venda − valor financiado.
+ *  - Entrada = valor de venda − valor financiado. Entrada maior que a mínima reduz o financiamento na mesma medida.
  *  - Se o sinal passar de 70% da entrada, não prever as parcelas anuais (padrão: 3).
  *  - Cada parcela anual ≤ 80% da renda familiar mensal (salvo regra comercial do empreendimento).
  *  - Sem lógica de venda: usar taxa e prazo máximos do parâmetro MCMV selecionado.
@@ -1085,6 +1085,27 @@ input[type=text], input[type=email], input[type=password], input[type=number], i
     return (pmt * (1 - Math.pow(1 + i, -n))) / i;
   }
 
+  // SAC: amortização constante, juros sobre o saldo; a 1ª prestação é a maior.
+  function sacPrimeira(pv, i, n) {
+    if (!(pv > 0) || !(n > 0)) return 0;
+    return pv / n + pv * i;
+  }
+  function sacUltima(pv, i, n) {
+    if (!(pv > 0) || !(n > 0)) return 0;
+    return (pv / n) * (1 + i);
+  }
+  // Maior valor financiado cuja 1ª prestação SAC cabe em "pmt1".
+  function pvSac(pmt1, i, n) {
+    if (!(pmt1 > 0) || !(n > 0)) return 0;
+    return pmt1 / (1 / n + i);
+  }
+  // Total pago ao banco (amortização + juros, sem seguros e taxas).
+  function totalPago(sistema, pv, i, n) {
+    if (!(pv > 0) || !(n > 0)) return 0;
+    if (sistema === 'sac') return pv + (i * pv * (n + 1)) / 2;
+    return pmtPrice(pv, i, n) * n;
+  }
+
   function mesclarRegras(regras) {
     const out = Object.assign({}, REGRAS_PADRAO);
     if (regras) for (const k of Object.keys(regras)) if (regras[k] !== undefined && regras[k] !== null && regras[k] !== '') out[k] = regras[k];
@@ -1112,8 +1133,10 @@ input[type=text], input[type=email], input[type=password], input[type=number], i
     const recursos = num(e.recursosProprios);
     const nMensais = int(e.nMensais);
     const nAnuais = e.nAnuais === null || e.nAnuais === undefined || e.nAnuais === '' ? null : int(e.nAnuais);
+    const sistema = e.sistema === 'sac' ? 'sac' : 'price';
+    const entradaDesejada = num(e.entradaDesejada);
 
-    for (const [k, v] of Object.entries({ valorImovel, valorAvaliacao, renda, fgtsSaldo, fgtsUsado, sinal, subsidio, recursos }))
+    for (const [k, v] of Object.entries({ valorImovel, valorAvaliacao, renda, fgtsSaldo, fgtsUsado, sinal, subsidio, recursos, entradaDesejada }))
       if (Number.isNaN(v) || v < 0) erros.push({ campo: k, msg: 'Valor inválido ou negativo.' });
     if (!(valorImovel > 0)) erros.push({ campo: 'valorImovel', msg: 'Informe o valor do imóvel.' });
     if (!(renda > 0)) erros.push({ campo: 'renda', msg: 'Informe a renda familiar mensal bruta.' });
@@ -1150,12 +1173,12 @@ input[type=text], input[type=email], input[type=password], input[type=number], i
     let finRenda = null, finCota = null, finCalculado = null, prestacaoMaxRenda = null;
     if (temParam && renda > 0 && prazo > 0) {
       prestacaoMaxRenda = r2(renda * num(param.comprometimentoMax));
-      finRenda = Math.floor(pvPrice(prestacaoMaxRenda, i, prazo) * 100) / 100;
+      finRenda = Math.floor((sistema === 'sac' ? pvSac(prestacaoMaxRenda, i, prazo) : pvPrice(prestacaoMaxRenda, i, prazo)) * 100) / 100;
       finCota = num(param.cotaMax) > 0 ? r2(baseFin * num(param.cotaMax)) : null;
       finCalculado = Math.min(finRenda, finCota === null ? Infinity : finCota, valorImovel);
       finCalculado = Math.floor(finCalculado * 100) / 100;
-      premissas.push(`Tabela Price, taxa nominal de ${String(taxaAnual).replace('.', ',')}% a.a. (${(i * 100).toFixed(4).replace('.', ',')}% a.m.), prazo de ${prazo} meses.`);
-      premissas.push(`Prestação limitada a ${(num(param.comprometimentoMax) * 100).toFixed(0)}% da renda; financiamento limitado a ${num(param.cotaMax) ? (num(param.cotaMax) * 100).toFixed(0) + '% da avaliação' : 'sem cota cadastrada'}.`);
+      premissas.push(`${sistema === 'sac' ? 'Tabela SAC (amortização constante, prestações decrescentes)' : 'Tabela Price (prestações iguais)'}, taxa nominal de ${String(taxaAnual).replace('.', ',')}% a.a. (${(i * 100).toFixed(4).replace('.', ',')}% a.m.), prazo de ${prazo} meses.`);
+      premissas.push(`${sistema === 'sac' ? 'Primeira prestação' : 'Prestação'} limitada a ${(num(param.comprometimentoMax) * 100).toFixed(0)}% da renda; financiamento limitado a ${num(param.cotaMax) ? (num(param.cotaMax) * 100).toFixed(0) + '% da avaliação' : 'sem cota cadastrada'}.`);
       premissas.push('Não inclui seguros (MIP/DFI) nem taxa de administração: a prestação real tende a ser maior.');
     }
 
@@ -1183,7 +1206,29 @@ input[type=text], input[type=email], input[type=password], input[type=number], i
     if (financiamento > valorImovel) erros.push({ campo: 'financiamentoInformado', msg: 'O financiamento não pode ser maior que o valor do imóvel.' });
     financiamento = r2(financiamento || 0);
 
-    const prestacao = prazo > 0 && financiamento > 0 && taxaAnual >= 0 && (temParam || num(e.taxaAnual) > 0) ? r2(pmtPrice(financiamento, i, prazo)) : null;
+    // ---------- 1b) Entrada maior que a mínima reduz o financiamento ----------
+    // A entrada mínima é o valor do imóvel menos o financiamento máximo acima. Se o corretor informar
+    // uma entrada total maior, ou se sinal, FGTS, subsídio, outros recursos e intermediárias informadas
+    // passarem da mínima, o financiamento diminui na mesma medida.
+    const valorBase = financiamento;
+    const entradaMinima = r2(valorImovel - valorBase);
+    const anualInf = num(e.anualValor);
+    const anuaisFixos = (nAnuais || 0) > 0 && e.anualModo === 'informado' && anualInf > 0 ? r2(anualInf * nAnuais) : 0;
+    const componentesFixos = r2(subsidio + recursos + sinal + fgtsUsado + anuaisFixos);
+    const entradaAlvo = Math.max(entradaMinima, entradaDesejada > 0 ? entradaDesejada : 0, componentesFixos > 0 ? componentesFixos : 0);
+    let reducaoEntrada = 0;
+    if (valorBase > 0 && valorImovel > 0 && entradaMinima >= 0 && entradaAlvo > entradaMinima + 0.009) {
+      financiamento = r2(Math.max(0, valorImovel - entradaAlvo));
+      reducaoEntrada = r2(valorBase - financiamento);
+      premissas.push(`Entrada de ${fmt(valorImovel - financiamento)}, acima da mínima de ${fmt(entradaMinima)}: o financiamento caiu ${fmt(reducaoEntrada)}, de ${fmt(valorBase)} para ${fmt(financiamento)}.`);
+    }
+    if (entradaDesejada > 0 && entradaDesejada < entradaMinima - 0.009)
+      avisos.push({ campo: 'entradaDesejada', msg: `A entrada informada (${fmt(entradaDesejada)}) é menor que a mínima (${fmt(entradaMinima)}), então o simulador usou a mínima.` });
+
+    const podePrestacao = prazo > 0 && financiamento > 0 && taxaAnual >= 0 && (temParam || num(e.taxaAnual) > 0);
+    const prestacao = podePrestacao ? r2(sistema === 'sac' ? sacPrimeira(financiamento, i, prazo) : pmtPrice(financiamento, i, prazo)) : null;
+    const prestacaoUltima = podePrestacao ? r2(sistema === 'sac' ? sacUltima(financiamento, i, prazo) : pmtPrice(financiamento, i, prazo)) : null;
+    const totalPagoBanco = podePrestacao ? r2(totalPago(sistema, financiamento, i, prazo)) : null;
 
     // ---------- 2) Entrada (só depois do financiamento definido) ----------
     const entrada = r2(valorImovel - financiamento);
@@ -1275,18 +1320,21 @@ input[type=text], input[type=email], input[type=password], input[type=number], i
 
     const conferida = erros.length === 0;
     return {
-      versaoMotor: '1.0.0',
+      versaoMotor: '1.1.0',
       regras,
       financiamento: {
         modo, base: valorAvaliacao > 0 ? 'avaliacao' : 'valor_imovel', baseValor: baseFin,
         taxaAnual, taxaMensal: i, prazo, prestacaoMaxRenda, finRenda, finCota, finCalculado,
-        valor: financiamento, prestacao,
+        valor: financiamento, prestacao, prestacaoUltima,
+        sistema, sistemaNome: sistema === 'sac' ? 'SAC' : 'Price',
+        totalPago: totalPagoBanco, totalJuros: totalPagoBanco !== null ? r2(totalPagoBanco - financiamento) : null,
+        valorBase, entradaMinima, reducaoEntrada,
         comprometimentoPrestacao: prestacao && renda ? prestacao / renda : null,
         temParametros: temParam
       },
       valores: {
         valorImovel, valorAvaliacao, renda, fgtsSaldo, fgtsUsado, sinal, subsidio, recursosProprios: recursos,
-        entrada, percentualFinanciado: valorImovel ? financiamento / valorImovel : 0,
+        entrada, entradaMinima, entradaDesejada: entradaDesejada > 0 ? entradaDesejada : null, percentualFinanciado: valorImovel ? financiamento / valorImovel : 0,
         percentualEntrada: valorImovel ? entrada / valorImovel : 0,
         recursosPropriosTotal: r2(recursos + sinal + totalAnuais + totalMensais),
         saldoAposSinalFgts
@@ -1323,7 +1371,7 @@ input[type=text], input[type=email], input[type=password], input[type=number], i
     if (!f || !(f.valor > 0) || !(f.taxaAnual > 0)) return null;
     return r2(f.valor * 0.5 * taxaMensal(f.taxaAnual));
   }
-  return { simular, pmtPrice, pvPrice, taxaMensal, fmt, num, r2, REGRAS_PADRAO, mesclarRegras, taxaObraMedia };
+  return { simular, pmtPrice, pvPrice, sacPrimeira, sacUltima, pvSac, totalPago, taxaMensal, fmt, num, r2, REGRAS_PADRAO, mesclarRegras, taxaObraMedia };
 });
 
 </script>
@@ -1563,9 +1611,17 @@ window.rotUn = (torre, numero, sep = ', unidade ') => (String(torre) === 'Casas'
     titulo('Financiamento bancário e premissas');
     if (fi.prestacao && fi.temParametros) {
       const ws5 = [CW * 0.6, CW * 0.4];
-      [['Valor financiado', R(fi.valor)], ['Sistema de amortização', 'Tabela Price'], ['Taxa de juros (nominal)', `${String(fi.taxaAnual).replace('.', ',')}% ao ano`],
-        ['Prazo', `${fi.prazo} meses`], ['Prestação estimada (sem seguros e taxas)', R(fi.prestacao)], ['Comprometimento da renda', pct(fi.comprometimentoPrestacao)], ['Taxa de obras (média mensal estimada)', Calc.taxaObraMedia(fi) ? R(Calc.taxaObraMedia(fi)) : '—']]
-        .forEach((l, k) => { y = linhaTab(l, ws5, y, { fundo: k % 2 ? null : COR.zebra, f: k === 4 ? 'MB' : undefined }); });
+      const sac = fi.sistema === 'sac';
+      [['Valor financiado', R(fi.valor)],
+        fi.reducaoEntrada > 0 && ['Financiamento máximo (antes da entrada maior)', R(fi.valorBase)],
+        ['Sistema de amortização', sac ? 'SAC (prestações decrescentes)' : 'Tabela Price (prestações iguais)'], ['Taxa de juros (nominal)', `${String(fi.taxaAnual).replace('.', ',')}% ao ano`],
+        ['Prazo', `${fi.prazo} meses`], [sac ? 'Primeira prestação (sem seguros e taxas)' : 'Prestação estimada (sem seguros e taxas)', R(fi.prestacao)],
+        sac && fi.prestacaoUltima && ['Última prestação', R(fi.prestacaoUltima)],
+        ['Comprometimento da renda', pct(fi.comprometimentoPrestacao)],
+        fi.totalPago && ['Total pago ao banco (sem seguros e taxas)', R(fi.totalPago)],
+        ['Taxa de obras (média mensal estimada)', Calc.taxaObraMedia(fi) ? R(Calc.taxaObraMedia(fi)) : '—']]
+        .filter(Boolean).forEach((l, k) => { y = linhaTab(l, ws5, y, { fundo: k % 2 ? null : COR.zebra, f: /prestação/i.test(l[0]) && !/Última/.test(l[0]) ? 'MB' : undefined }); });
+      if (sac) y = T('Na SAC a amortização é igual todo mês e os juros caem com o saldo, então a prestação começa mais alta e diminui até a última.', L, y + 8, { s: 8, c: COR.cinza });
       y = T('Taxa de obras: média estimada dos juros pagos ao banco por mês durante a construção (juros do contrato sobre metade do valor financiado, liberado conforme a obra avança). Sem seguros e taxa de administração; o valor real varia mês a mês.', L, y + 8, { s: 8, c: COR.cinza });
       y += 14;
     } else y = T('Prestação bancária não calculada: faltam parâmetros (taxa, prazo e sistema de amortização) para esta simulação.', L, y, { s: 9.5 }) + 14;
@@ -1716,7 +1772,11 @@ window.rotUn = (torre, numero, sep = ', unidade ') => (String(torre) === 'Casas'
       // Financiamento
       y = txt('Financiamento bancário', M, y, { w: 700, s: 32 }) + 16;
       const fin = [['Valor financiado', R(d.fi.valor)], ['Percentual financiado', pct(d.v.percentualFinanciado)]];
-      if (d.fi.prestacao && d.fi.temParametros) fin.push(['Prestação estimada', R(d.fi.prestacao)], ['Taxa e prazo', `${String(d.fi.taxaAnual).replace('.', ',')}% a.a. · ${d.fi.prazo} meses (Price)`]);
+      if (d.fi.prestacao && d.fi.temParametros) {
+        if (d.fi.sistema === 'sac') fin.push(['1ª prestação (SAC)', R(d.fi.prestacao)], ['Última prestação', R(d.fi.prestacaoUltima)]);
+        else fin.push(['Prestação estimada', R(d.fi.prestacao)]);
+        fin.push(['Taxa e prazo', `${String(d.fi.taxaAnual).replace('.', ',')}% a.a. · ${d.fi.prazo} meses (${d.fi.sistema === 'sac' ? 'SAC' : 'Price'})`]);
+      }
       if (Calc.taxaObraMedia(d.fi)) fin.push(['Taxa de obras (média/mês)', R(Calc.taxaObraMedia(d.fi))]);
       if (d.v.subsidio) fin.push(['Subsídio aplicável', R(d.v.subsidio)]);
       if (d.v.fgtsUsado) fin.push(['FGTS na entrada', R(d.v.fgtsUsado)]);
@@ -1759,7 +1819,7 @@ window.rotUn = (torre, numero, sep = ', unidade ') => (String(torre) === 'Casas'
     if (d.un || d.tip) l.push(`Unidade: ${[d.un, d.tip && d.tip.nome].filter(Boolean).join(' · ')}`);
     l.push('');
     l.push(`💰 Valor do imóvel: *${R(d.v.valorImovel)}*`);
-    l.push(`🏦 Financiamento: *${R(d.fi.valor)}*${d.fi.prestacao && d.fi.temParametros ? ` (prestação estimada de ${R(d.fi.prestacao)})` : ''}`);
+    l.push(`🏦 Financiamento: *${R(d.fi.valor)}*${d.fi.prestacao && d.fi.temParametros ? (d.fi.sistema === 'sac' ? ` (SAC: 1ª prestação de ${R(d.fi.prestacao)}, caindo até ${R(d.fi.prestacaoUltima)})` : ` (prestação estimada de ${R(d.fi.prestacao)})`) : ''}`);
     l.push(`✅ Entrada: *${R(d.v.entrada)}*`);
     if (Calc.taxaObraMedia(d.fi)) l.push(`🏗️ Taxa de obras (média por mês durante a obra): *${R(Calc.taxaObraMedia(d.fi))}*`);
     l.push('');
@@ -2870,7 +2930,7 @@ window.rotUn = (torre, numero, sep = ', unidade ') => (String(torre) === 'Casas'
     codigo: null, passo: 1, maxPasso: 1, emp_id: null, tip_id: null, un_id: null, valorOrigem: 'corretor', parametro_id: null,
     cliente: { nome: '', telefone: '', email: '' },
     entrada: { valorImovel: null, valorAvaliacao: null, renda: null, idade: null, fgtsSaldo: null, sinalDisponivel: null, sinal: null, fgtsUsado: null, subsidio: null, recursosProprios: null,
-      financiamentoModo: 'calculado', financiamentoInformado: null, nAnuais: null, intermediariaTipo: null, anualModo: 'auto', anualValor: null, nMensais: null },
+      financiamentoModo: 'calculado', financiamentoInformado: null, sistema: 'price', entradaDesejada: null, nAnuais: null, intermediariaTipo: null, anualModo: 'auto', anualValor: null, nMensais: null },
     finDefinido: false, finValorDefinido: null, sujo: false, salvoEm: null
   });
   const lerRascunho = () => { try { return JSON.parse(sessionStorage.getItem(RASCUNHO)); } catch { return null; } };
@@ -2890,7 +2950,7 @@ window.rotUn = (torre, numero, sep = ', unidade ') => (String(torre) === 'Casas'
       Object.assign(S, { codigo: s.codigo, emp_id: s.empreendimento_id, tip_id: s.tipologia_id, un_id: s.unidade_id, parametro_id: s.parametro_id, cliente: { ...S.cliente, ...s.cliente } });
       S.entrada = { ...S.entrada, ...s.entrada };
       S.valorOrigem = s.snapshot.origem_valor === 'tabela' ? 'tabela' : 'corretor-forcado';
-      S.finDefinido = true; S.finValorDefinido = s.resultado.financiamento.valor;
+      S.finDefinido = true; S.finValorDefinido = s.resultado.financiamento.valorBase ?? s.resultado.financiamento.valor;
       S.passo = Number(q.get('passo')) || 5; S.maxPasso = 6; S.salvoEm = s.atualizado_em; S.avisosAtuais = s.avisos_atuais; S.pdfs = s.pdfs;
       gravarRascunho(S);
       rotaAtual = '/simulador';
@@ -3022,7 +3082,8 @@ window.rotUn = (torre, numero, sep = ', unidade ') => (String(torre) === 'Casas'
           ${v.recursosProprios ? `<div><dt>Outros recursos</dt><dd>${R(v.recursosProprios)}</dd></div>` : ''}
           <div><dt>Mensais</dt><dd>${en.nMensais ? `${en.nMensais} × ${R(en.valorMensal)}` : '—'}</dd></div>
           <div><dt>${en.nomeInter[1][0].toUpperCase() + en.nomeInter[1].slice(1)}</dt><dd>${en.nAnuais ? `${en.nAnuais} × ${R(en.valorAnual)}` : '—'}</dd></div>
-          <div><dt>Prestação bancária est.</dt><dd>${f.prestacao ? R(f.prestacao) : '—'}</dd></div>
+          <div><dt>${f.sistema === 'sac' ? '1ª prestação (SAC)' : 'Prestação bancária est.'}</dt><dd>${f.prestacao ? R(f.prestacao) : '—'}</dd></div>
+          ${f.sistema === 'sac' && f.prestacaoUltima ? `<div><dt>Última prestação</dt><dd>${R(f.prestacaoUltima)}</dd></div>` : ''}
           <div><dt>Taxa de obras (média)</dt><dd>${Calc.taxaObraMedia(f) ? R(Calc.taxaObraMedia(f)) : '—'}</dd></div>
         </dl>
         ${S.passo >= 4 ? `<div class="status ${r.status === 'conferida' ? 'ok' : 'ajuste'}">${r.status === 'conferida' ? 'Composição financeira conferida' : `Ajuste necessário${Math.abs(en.diferenca) > 0.009 ? `: ${en.diferenca > 0 ? 'faltam' : 'excede em'} ${R(Math.abs(en.diferenca))}` : ''}`}</div>` : ''}
@@ -3117,6 +3178,8 @@ window.rotUn = (torre, numero, sep = ', unidade ') => (String(torre) === 'Casas'
           <div class="campo"><label for="f-param">Regra de financiamento</label><select id="f-param"><option value="">Sem parâmetro (informar financiamento)</option>${estado.params.map((x) => `<option value="${x.id}" ${x.id === S.parametro_id ? 'selected' : ''}>${esc(x.nome)} — ${esc(x.versao)}${x.exemplo ? ' (exemplo)' : ''}</option>`).join('')}</select>
             <span class="ajuda">${S.paramAuto && !S.paramAuto.manual ? 'Escolhida automaticamente pela avaliação e pela renda. Você pode trocar.' : S.parametroManual ? 'Escolhida por você.' : emp && emp.parametro ? `Padrão do empreendimento: ${esc(emp.parametro.nome)}. Você pode trocar.` : 'Escolha a regra de financiamento.'}</span></div>
           <div class="campo"><span class="rot">Como definir o valor</span><div class="seg" role="group"><button type="button" data-modo="calculado" aria-pressed="${S.entrada.financiamentoModo !== 'informado'}">Calcular pelos parâmetros</button><button type="button" data-modo="informado" aria-pressed="${S.entrada.financiamentoModo === 'informado'}">Informar valor aprovado / estimado</button></div></div>
+          <div class="campo"><span class="rot">Sistema de amortização</span><div class="seg" role="group" aria-label="Sistema de amortização"><button type="button" data-sis="price" aria-pressed="${f.sistema !== 'sac'}">Price (parcelas iguais)</button><button type="button" data-sis="sac" aria-pressed="${f.sistema === 'sac'}">SAC (parcelas decrescentes)</button></div>
+            <span class="ajuda">${f.sistema === 'sac' ? 'Na SAC a primeira parcela é a maior e é ela que precisa caber na renda, então o valor máximo financiado costuma ser menor. Em troca, as parcelas caem todo mês e o total pago ao banco é menor.' : 'Na Price todas as parcelas têm o mesmo valor.'}</span></div>
         </div>
         ${p ? `<div class="calc-box" style="margin-top:16px">
             <div><span>Taxa nominal</span><b>${String(p.dados.taxaAnual).replace('.', ',')}% a.a.</b></div>
@@ -3134,24 +3197,26 @@ window.rotUn = (torre, numero, sep = ', unidade ') => (String(torre) === 'Casas'
           <div><span>Limite pela renda ${O.sistema}</span><b>${R(f.finRenda)}</b></div>
           <div><span>Limite pela cota da ${f.base === 'avaliacao' ? 'avaliação' : 'venda'} ${O.sistema}</span><b>${f.finCota !== null ? R(f.finCota) : '—'}</b></div>
           <div><span>Prazo usado</span><b>${f.prazo} meses</b></div></div>` : ''}
-        <div class="def-fin"><div><span class="peq sec">Financiamento ${S.entrada.financiamentoModo === 'informado' ? 'informado' : 'calculado'} ${O.banco}</span><div class="v" id="v-fin">${R(f.valor)}</div>
-          <span class="peq">${f.prestacao ? `Prestação estimada (Price, sem seguros): <b class="valor">${R(f.prestacao)}</b>, ${pct(f.comprometimentoPrestacao)} da renda` : 'Prestação não calculada: faltam taxa e prazo.'}</span>${Calc.taxaObraMedia(f) ? `<span class="peq" style="display:block;margin-top:4px">Taxa de obras, média estimada durante a construção: <b class="valor">${R(Calc.taxaObraMedia(f))}</b> por mês</span>` : ''}</div>
-          <div class="acoes">${S.finDefinido && S.finValorDefinido === f.valor ? `<span class="chip verde">${IC.ok}Financiamento definido</span>` : `<button class="btn prim" id="definir">Definir este financiamento</button>`}</div></div>
+        <div class="def-fin"><div><span class="peq sec">Financiamento ${S.entrada.financiamentoModo === 'informado' ? 'informado' : 'calculado'} ${O.banco}</span><div class="v" id="v-fin">${R(f.valorBase)}</div>
+          ${f.reducaoEntrada > 0 ? `<span class="peq" style="display:block;margin-bottom:4px">Com a entrada de ${R(r.valores.entrada)}, o financiamento fica em <b class="valor">${R(f.valor)}</b>.</span>` : ''}
+          <span class="peq">${f.prestacao ? (f.sistema === 'sac' ? `1ª prestação (SAC, sem seguros): <b class="valor">${R(f.prestacao)}</b>, ${pct(f.comprometimentoPrestacao)} da renda; última: <b class="valor">${R(f.prestacaoUltima)}</b>` : `Prestação estimada (Price, sem seguros): <b class="valor">${R(f.prestacao)}</b>, ${pct(f.comprometimentoPrestacao)} da renda`) : 'Prestação não calculada: faltam taxa e prazo.'}</span>${f.totalPago ? `<span class="peq" style="display:block;margin-top:4px">Total pago ao banco em ${f.prazo} meses (sem seguros): <b class="valor">${R(f.totalPago)}</b></span>` : ''}${Calc.taxaObraMedia(f) ? `<span class="peq" style="display:block;margin-top:4px">Taxa de obras, média estimada durante a construção: <b class="valor">${R(Calc.taxaObraMedia(f))}</b> por mês</span>` : ''}</div>
+          <div class="acoes">${S.finDefinido && S.finValorDefinido === f.valorBase ? `<span class="chip verde">${IC.ok}Financiamento definido</span>` : `<button class="btn prim" id="definir">Definir este financiamento</button>`}</div></div>
         <div class="lista-alertas" style="margin-top:14px">${[...r.erros.filter((x) => ['parametro', 'financiamentoInformado', 'prazoMeses'].includes(x.campo)).map((x) => `<div class="alerta erro">${IC.alerta}<div>${esc(x.msg)}</div></div>`), ...r.avisos.filter((x) => ['financiamentoInformado', 'renda', 'valorImovel', 'valorAvaliacao'].includes(x.campo)).map((x) => `<div class="alerta aviso">${IC.info}<div>${esc(x.msg)}</div></div>`)].join('')}</div>
         ${f.temParametros ? `<details style="margin-top:12px"><summary class="peq">Premissas do cálculo</summary><ul class="peq sec">${r.premissas.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}
-        <p class="mpeq sec" style="margin-top:12px">O parcelamento da entrada só abre depois que o financiamento estiver definido.</p>
+        <p class="mpeq sec" style="margin-top:12px">O parcelamento da entrada só abre depois que o financiamento estiver definido. Se o cliente der uma entrada maior que a mínima, o financiamento diminui na etapa da entrada.</p>
       </section>
       <div class="navegar"><button class="btn" id="vol">${IC.voltar}Voltar</button><button class="btn prim" id="av" ${S.finDefinido ? '' : 'disabled'}>Continuar para a entrada${IC.prox}</button></div></div>`;
       { const us = $('#usar-sug'); if (us) us.onclick = () => { S.parametroManual = false; mudou(true); desenhar(); }; }
       $('#f-param').onchange = (ev) => { S.parametro_id = Number(ev.target.value) || null; S.parametroManual = true; S.parametroAuto = false; if (!S.parametro_id) S.entrada.financiamentoModo = 'informado'; mudou(true); desenhar(); };
       $$('[data-modo]').forEach((b) => b.onclick = () => { S.entrada.financiamentoModo = b.dataset.modo; mudou(true); desenhar(); });
-      ligarR('f-inf', (v) => { S.entrada.financiamentoInformado = v; }, () => { mudou(true); const r2 = atualizarResumo(); $('#v-fin').textContent = R(r2.financiamento.valor); const d = $('#definir'); if (!d) desenhar(); });
+      $$('[data-sis]').forEach((b) => b.onclick = () => { if (S.entrada.sistema === b.dataset.sis) return; S.entrada.sistema = b.dataset.sis; mudou(true); desenhar(); });
+      ligarR('f-inf', (v) => { S.entrada.financiamentoInformado = v; }, () => { mudou(true); const r2 = atualizarResumo(); $('#v-fin').textContent = R(r2.financiamento.valorBase); const d = $('#definir'); if (!d) desenhar(); });
       const d = $('#definir');
       if (d) d.onclick = () => {
         const r2 = calcular();
         const bloq = r2.erros.filter((x) => ['parametro', 'financiamentoInformado', 'prazoMeses', 'valorImovel', 'renda'].includes(x.campo));
         if (bloq.length || !(r2.financiamento.valor > 0)) { toast(bloq.length ? bloq[0].msg : 'O financiamento precisa ser maior que zero.', 'erro'); return; }
-        S.finDefinido = true; S.finValorDefinido = r2.financiamento.valor;
+        S.finDefinido = true; S.finValorDefinido = r2.financiamento.valorBase;
         if (S.entrada.fgtsUsado === null) S.entrada.fgtsUsado = 0;
         if (S.entrada.sinal === null) S.entrada.sinal = S.entrada.sinalDisponivel || 0;
         mudou(); desenhar(); toast('Financiamento definido. Agora componha a entrada.');
@@ -3177,19 +3242,29 @@ window.rotUn = (torre, numero, sep = ', unidade ') => (String(torre) === 'Casas'
       </div>`;
     }
 
+    function valorClienteHTML(r) {
+      const f = r.financiamento, red = f.reducaoEntrada > 0;
+      return `<div><span>Valor do imóvel</span><b>${R(r.valores.valorImovel)}</b></div>
+        ${red ? `<div><span>Financiamento máximo</span><b>${R(f.valorBase)}</b></div>` : ''}
+        <div><span>(−) Financiamento${red ? ' com a entrada maior' : ''}</span><b>${R(f.valor)}</b></div>
+        <div><span>(=) Total da entrada ${O.sistema}</span><b style="color:var(--vinho)">${R(r.valores.entrada)}</b></div><div><span>Percentual da entrada</span><b>${pct(r.valores.percentualEntrada)}</b></div>
+        <div><span>${f.sistema === 'sac' ? '1ª prestação (SAC)' : 'Prestação (Price)'}</span><b>${f.prestacao ? R(f.prestacao) : '—'}</b></div>
+        ${f.sistema === 'sac' && f.prestacaoUltima ? `<div><span>Última prestação (SAC)</span><b>${R(f.prestacaoUltima)}</b></div>` : ''}`;
+    }
+
     function etapa4(et) {
       const r = calcular(); const en = r.entrada; const e4 = S.entrada; const rg = r.regras;
       const maxA = en.maxInter ?? 10, maxM = rg.maxMensais ?? 120;
       const [iS, iP] = en.nomeInter, opInter = Array.isArray(rg.intermediarias) && rg.intermediarias.length > 1 ? rg.intermediarias : null;
       et.innerHTML = `<div class="etapa">
-        <section class="painel"><div class="cab"><h3>Valor a cargo do cliente</h3><span class="chip escuro">Financiamento definido: ${R(r.financiamento.valor)}</span></div>
-          <div class="calc-box"><div><span>Valor do imóvel</span><b>${R(r.valores.valorImovel)}</b></div><div><span>(−) Financiamento</span><b>${R(r.financiamento.valor)}</b></div>
-            <div><span>(=) Total da entrada ${O.sistema}</span><b style="color:var(--vinho)">${R(r.valores.entrada)}</b></div><div><span>Percentual da entrada</span><b>${pct(r.valores.percentualEntrada)}</b></div></div>
+        <section class="painel"><div class="cab"><h3>Valor a cargo do cliente</h3><span class="chip escuro" id="chip-fin">Financiamento: ${R(r.financiamento.valor)}</span></div>
+          <div class="calc-box" id="v-cli">${valorClienteHTML(r)}</div>
+          <div class="grade g2" style="margin-top:14px">${campoR('e-ent', 'Entrada total que o cliente vai dar', e4.entradaDesejada, { origem: O.corretor, ajuda: `Opcional. A entrada mínima é ${R(r.financiamento.entradaMinima)}. Se colocar mais, o financiamento diminui na mesma medida e o que passar do sinal, FGTS e outros recursos vai para as parcelas da entrada. Sinal, FGTS e outros recursos acima da mínima também reduzem o financiamento sozinhos.` })}</div>
           ${emp && emp.regras_fonte ? `<p class="mpeq sec" style="margin-top:10px">Condição do empreendimento: ${esc(emp.regras_fonte)}</p>` : ''}
         </section>
         <section class="painel"><h3>Sinal, FGTS e outros recursos</h3>
           <div class="grade g2">
-            ${campoR('e-sinal', 'Sinal', e4.sinal, { slider: Math.max(0, r.valores.entrada), origem: O.corretor, ajuda: `${S.entrada.sinalDisponivel ? `Disponível informado: ${R(S.entrada.sinalDisponivel)}. ` : ''}Ajuste conforme a negociação.${rg.sinalMinPct ? ` Mínimo da condição: ${pct(rg.sinalMinPct, 0)} do imóvel (${R(r.valores.valorImovel * rg.sinalMinPct)}).` : ''}${emp && emp.condicao && emp.condicao.atoComissaoPct ? ` Comissão destacada: ato de ${pct(emp.condicao.atoComissaoPct, 0)} (${R(r.valores.valorImovel * emp.condicao.atoComissaoPct)}).` : ''}` })}
+            ${campoR('e-sinal', 'Sinal', e4.sinal, { slider: Math.max(0, r.valores.valorImovel), origem: O.corretor, ajuda: `${S.entrada.sinalDisponivel ? `Disponível informado: ${R(S.entrada.sinalDisponivel)}. ` : ''}Ajuste conforme a negociação.${rg.sinalMinPct ? ` Mínimo da condição: ${pct(rg.sinalMinPct, 0)} do imóvel (${R(r.valores.valorImovel * rg.sinalMinPct)}).` : ''}${emp && emp.condicao && emp.condicao.atoComissaoPct ? ` Comissão destacada: ato de ${pct(emp.condicao.atoComissaoPct, 0)} (${R(r.valores.valorImovel * emp.condicao.atoComissaoPct)}).` : ''}` })}
             <div>${campoR('e-fgts', 'FGTS utilizado na entrada', e4.fgtsUsado, { origem: O.corretor + O.banco, ajuda: `Saldo disponível: ${R(e4.fgtsSaldo || 0)}. O uso depende das regras e da aprovação da operação.` })}
               ${e4.fgtsSaldo ? '<button class="btn link peq" id="usar-fgts" type="button" style="padding:0;min-height:0">Usar o saldo informado</button>' : ''}</div>
             ${campoR('e-sub', 'Subsídio habitacional', e4.subsidio, { origem: O.banco, ajuda: paramSel() && paramSel().dados.subsidio === false ? 'O parâmetro selecionado não prevê subsídio.' : 'Só preencha com valor confirmado.' })}
@@ -3214,13 +3289,15 @@ window.rotUn = (torre, numero, sep = ', unidade ') => (String(torre) === 'Casas'
 
       const refrescar = () => {
         const r2 = atualizarResumo(); $('#comp').innerHTML = composicaoHTML(r2);
+        $('#v-cli').innerHTML = valorClienteHTML(r2); $('#chip-fin').textContent = `Financiamento: ${R(r2.financiamento.valor)}`;
         const va = $('#v-anual'); if (va) va.textContent = R(r2.entrada.valorAnual);
         $('#v-mensal').textContent = r2.entrada.nMensais ? R(r2.entrada.valorMensal) : '—';
         $('#v-mensal-aj').textContent = r2.entrada.nMensais ? `${pct(r2.indicadores.comprometimentoMensalEntrada)} da renda${r2.entrada.ajusteCentavos ? `; última parcela com ajuste de ${R(r2.entrada.ajusteCentavos)}` : ''}` : 'Calculado a partir do saldo restante.';
         const campos = ['sinal', 'fgtsUsado', 'anualValor', 'nAnuais', 'nMensais', 'composicao'];
         $('#alertas4').innerHTML = [...r2.erros.filter((x) => campos.includes(x.campo)).map((x) => `<div class="alerta erro">${IC.alerta}<div>${esc(x.msg)}</div></div>`),
-          ...r2.avisos.filter((x) => ['sinal', 'nAnuais', 'nMensais'].includes(x.campo)).map((x) => `<div class="alerta aviso">${IC.info}<div>${esc(x.msg)}</div></div>`)].join('');
+          ...r2.avisos.filter((x) => ['sinal', 'nAnuais', 'nMensais', 'entradaDesejada'].includes(x.campo)).map((x) => `<div class="alerta aviso">${IC.info}<div>${esc(x.msg)}</div></div>`)].join('');
       };
+      ligarR('e-ent', (v) => { S.entrada.entradaDesejada = v; }, () => { mudou(); refrescar(); });
       ligarR('e-sinal', (v) => { S.entrada.sinal = v; }, () => { mudou(); refrescar(); });
       ligarR('e-fgts', (v) => { S.entrada.fgtsUsado = v; }, () => { mudou(); refrescar(); });
       ligarR('e-sub', (v) => { S.entrada.subsidio = v; }, () => { mudou(); refrescar(); });
@@ -3255,13 +3332,15 @@ window.rotUn = (torre, numero, sep = ', unidade ') => (String(torre) === 'Casas'
             <div><dt>Tipologia / unidade</dt><dd>${esc([t && t.nome, u && rotUn(u.torre || '—', u.numero, ', ')].filter(Boolean).join(' — ') || '—')}</dd></div>
             <div><dt>Valor do imóvel</dt><dd class="valor">${R(v.valorImovel)} <span class="origem ${S.valorOrigem === 'tabela' ? 'tabela' : 'corretor'}">${S.valorOrigem === 'tabela' ? 'Tabela' : 'Informado'}</span></dd></div>
             <div><dt>Valor de avaliação</dt><dd class="valor">${v.valorAvaliacao ? R(v.valorAvaliacao) : 'Não informado'}</dd></div>
-            <div><dt>Financiamento</dt><dd class="valor">${R(f.valor)} (${pct(v.percentualFinanciado)})</dd></div>
+            <div><dt>Financiamento</dt><dd class="valor">${R(f.valor)} (${pct(v.percentualFinanciado)})${f.reducaoEntrada > 0 ? `<br><span class="peq sec">Máximo era ${R(f.valorBase)}; caiu ${R(f.reducaoEntrada)} com a entrada maior</span>` : ''}</dd></div>
+            <div><dt>Sistema de amortização</dt><dd>${f.sistema === 'sac' ? 'SAC (parcelas decrescentes)' : 'Tabela Price (parcelas iguais)'}</dd></div>
             <div><dt>FGTS utilizado</dt><dd class="valor">${R(v.fgtsUsado)} de ${R(v.fgtsSaldo)}</dd></div>
             <div><dt>Subsídio</dt><dd class="valor">${v.subsidio ? R(v.subsidio) : 'Não se aplica'}</dd></div>
             <div><dt>Recursos próprios</dt><dd class="valor">${R(v.recursosPropriosTotal)}</dd></div>
             <div><dt>Total da entrada</dt><dd class="valor">${R(v.entrada)} (${pct(v.percentualEntrada)})</dd></div>
             <div><dt>Saldo a parcelar após sinal e FGTS</dt><dd class="valor">${R(Math.max(0, v.saldoAposSinalFgts))}</dd></div>
-            <div><dt>Prestação bancária estimada</dt><dd class="valor">${f.prestacao ? `${R(f.prestacao)} (${f.prazo}x)` : 'Não calculada'}</dd></div>
+            <div><dt>Prestação bancária estimada</dt><dd class="valor">${f.prestacao ? (f.sistema === 'sac' ? `1ª ${R(f.prestacao)}, última ${R(f.prestacaoUltima)} (${f.prazo}x)` : `${R(f.prestacao)} (${f.prazo}x)`) : 'Não calculada'}</dd></div>
+            ${f.totalPago ? `<div><dt>Total pago ao banco (sem seguros)</dt><dd class="valor">${R(f.totalPago)}</dd></div>` : ''}
             <div><dt>Taxa de obras (média mensal estimada)</dt><dd class="valor">${Calc.taxaObraMedia(f) ? R(Calc.taxaObraMedia(f)) : '—'}</dd></div>
           </dl></section>
         <section class="painel"><h3>Parcelamento da entrada</h3>
@@ -3273,7 +3352,7 @@ window.rotUn = (torre, numero, sep = ', unidade ') => (String(torre) === 'Casas'
           <div class="indicadores">
             <div><span>Parcela mensal da entrada</span><b>${en.nMensais ? R(en.valorMensal) : '—'}</b><small>${pct(r.indicadores.comprometimentoMensalEntrada)} da renda</small></div>
             <div><span>Cada parcela ${en.nomeInter[0]}</span><b>${en.nAnuais ? R(en.valorAnual) : '—'}</b><small>${en.nAnuais ? `${pct(r.indicadores.anualSobreRenda)} da renda (limite ${pct(r.regras.limiteAnualPctRenda, 0)})` : `Sem ${en.nomeInter[1]}`}</small></div>
-            <div><span>Prestação do financiamento</span><b>${f.prestacao ? R(f.prestacao) : '—'}</b><small>${f.prestacao ? `${pct(f.comprometimentoPrestacao)} da renda, paga ao banco` : 'Sem parâmetros'}</small></div>
+            <div><span>${f.sistema === 'sac' ? '1ª prestação do financiamento (SAC)' : 'Prestação do financiamento'}</span><b>${f.prestacao ? R(f.prestacao) : '—'}</b><small>${f.prestacao ? `${pct(f.comprometimentoPrestacao)} da renda, paga ao banco${f.sistema === 'sac' ? `; cai até ${R(f.prestacaoUltima)}` : ''}` : 'Sem parâmetros'}</small></div>
             <div><span>Taxa de obras (média)</span><b>${Calc.taxaObraMedia(f) ? R(Calc.taxaObraMedia(f)) : '—'}</b><small>Por mês durante a obra, paga ao banco</small></div>
             <div><span>Total de parcelas da entrada</span><b>${en.totalParcelas}</b><small>${en.nMensais} mensais e ${en.nAnuais} ${en.nomeInter[1]}</small></div>
             <div><span>Saldo após sinal e FGTS</span><b>${R(Math.max(0, v.saldoAposSinalFgts))}</b></div>
@@ -3505,9 +3584,9 @@ window.rotUn = (torre, numero, sep = ', unidade ') => (String(torre) === 'Casas'
           <p class="mpeq sec" style="margin-top:8px">Fonte: ${esc(p.fonte)}</p></div>`).join('')}
         <h4 style="margin:18px 0 8px">Regras de cálculo</h4>
         <ul class="peq" style="margin:0;padding-left:18px;display:grid;gap:4px">
-          <li>Prestação pela Tabela Price, com taxa nominal dividida por 12. Não inclui seguros nem taxa de administração.</li>
+          <li>Prestação pela Tabela Price (parcelas iguais) ou pela SAC (parcelas decrescentes; a 1ª precisa caber no limite de renda), com taxa nominal dividida por 12. Não inclui seguros nem taxa de administração.</li>
           <li>Financiamento sobre o valor de avaliação, limitado pela renda e pela cota.</li>
-          <li>Entrada = valor de venda − financiamento.</li>
+          <li>Entrada = valor de venda − financiamento. Se o cliente der mais que a entrada mínima, o financiamento diminui na mesma medida.</li>
           <li>Cada parcela anual de até 80% da renda familiar mensal, salvo condição própria do empreendimento.</li>
           <li>Sugestão de 3 anuais; nenhuma se o sinal passar de 70% da entrada.</li>
         </ul>
