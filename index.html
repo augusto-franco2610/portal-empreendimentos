@@ -1293,23 +1293,35 @@ input[type=text], input[type=email], input[type=password], input[type=number], i
     const totalAnuais = r2(valorAnual * qAnuais);
 
     const restanteMensais = r2(saldoAposSinalFgts - totalAnuais);
-    let valorMensal = 0, totalMensais = 0, ajusteCentavos = 0;
+    // mensais depois do corte (ex.: depois da 36ª): a soma fica limitada a uma fração do imóvel;
+    // se a divisão em parcelas iguais passar do limite, as do fim ficam no limite e o resto vai nas primeiras
+    const corte = int(regras.mensaisCorte);
+    const limPos = corte > 0 && num(regras.mensaisPosCorteMaxPct) > 0 ? r2(valorImovel * num(regras.mensaisPosCorteMaxPct)) : null;
+    let valorMensal = 0, totalMensais = 0, ajusteCentavos = 0, posAuto = null;
     if (nMensais > 0 && restanteMensais > 0) {
-      valorMensal = Math.floor((restanteMensais / nMensais) * 100) / 100;
-      totalMensais = r2(valorMensal * nMensais);
-      ajusteCentavos = r2(restanteMensais - totalMensais); // vai na última parcela
-      totalMensais = r2(totalMensais + ajusteCentavos);
+      const qPos = corte > 0 && nMensais > corte ? nMensais - corte : 0;
+      if (qPos > 0 && limPos !== null && (restanteMensais * qPos) / nMensais > limPos + 0.009) {
+        const pre = r2(restanteMensais - limPos);
+        valorMensal = Math.floor((pre / corte) * 100) / 100;
+        ajusteCentavos = r2(pre - valorMensal * corte); // vai na ${corte}ª parcela
+        posAuto = { total: limPos, valor: Math.floor((limPos / qPos) * 100) / 100 };
+        totalMensais = restanteMensais;
+        premissas.push(`Parcelas depois da ${corte}ª limitadas a ${String(+(num(regras.mensaisPosCorteMaxPct) * 100).toFixed(2)).replace('.', ',')}% do valor do imóvel (${fmt(limPos)}); o restante do saldo (${fmt(pre)}) foi dividido nas ${corte} primeiras.`);
+      } else {
+        valorMensal = Math.floor((restanteMensais / nMensais) * 100) / 100;
+        totalMensais = r2(valorMensal * nMensais);
+        ajusteCentavos = r2(restanteMensais - totalMensais); // vai na última parcela
+        totalMensais = r2(totalMensais + ajusteCentavos);
+      }
     }
 
-    // mensais depois do corte (ex.: depois da 36ª): soma limitada a uma fração do imóvel
-    const corte = int(regras.mensaisCorte);
     let posCorte = null;
     if (corte > 0 && nMensais > corte && valorMensal > 0) {
-      const qtd = nMensais - corte, total = r2(valorMensal * (qtd - 1) + (valorMensal + ajusteCentavos));
-      const lim = num(regras.mensaisPosCorteMaxPct) > 0 ? r2(valorImovel * num(regras.mensaisPosCorteMaxPct)) : null;
+      const qtd = nMensais - corte, total = posAuto ? posAuto.total : r2(valorMensal * (qtd - 1) + (valorMensal + ajusteCentavos));
+      const lim = limPos;
       const jm = num(regras.mensaisPosCorteJurosMes);
       const valorComJuros = jm > 0 ? r2((total * jm) / (1 - Math.pow(1 + jm, -qtd))) : null;
-      posCorte = { qtd, total, limite: lim, jurosMes: jm > 0 ? jm : null, valorComJuros, totalComJuros: valorComJuros !== null ? r2(valorComJuros * qtd) : null };
+      posCorte = { qtd, total, auto: !!posAuto, valorSemJuros: posAuto ? posAuto.valor : valorMensal, limite: lim, jurosMes: jm > 0 ? jm : null, valorComJuros, totalComJuros: valorComJuros !== null ? r2(valorComJuros * qtd) : null };
       if (valorComJuros !== null) {
         posCorte.juros = r2(posCorte.totalComJuros - total);
         premissas.push(`Parcelas da ${corte + 1}ª à ${nMensais}ª (${qtd}) já com juros de ${String(+(jm * 100).toFixed(2)).replace('.', ',')}% ao mês sobre o saldo de ${fmt(total)} no fim da ${corte}ª: ${qtd}x de ${fmt(valorComJuros)} (${fmt(posCorte.juros)} de juros no total). Sem a correção pelo IPCA, que depende do índice de cada mês.`);
@@ -1370,9 +1382,11 @@ input[type=text], input[type=email], input[type=password], input[type=number], i
         recursos > 0 && { tipo: 'recursos', rotulo: 'Outros recursos próprios', quantidade: null, unitario: null, total: recursos },
         sinal > 0 && { tipo: 'sinal', rotulo: 'Sinal', quantidade: 1, unitario: sinal, total: sinal },
         fgtsUsado > 0 && { tipo: 'fgts', rotulo: 'FGTS', quantidade: null, unitario: null, total: fgtsUsado },
-        ...(totalMensais > 0 && posCorte && posCorte.valorComJuros !== null
+        ...(totalMensais > 0 && posCorte && (posCorte.valorComJuros !== null || posCorte.auto)
           ? [{ tipo: 'mensais', rotulo: `Parcelas mensais (1ª a ${corte}ª)`, quantidade: corte, unitario: valorMensal, total: r2(totalMensais - posCorte.total) },
-             { tipo: 'mensais', rotulo: `Parcelas pós-obra (${corte + 1}ª a ${nMensais}ª), com juros de ${String(+(posCorte.jurosMes * 100).toFixed(2)).replace('.', ',')}% a.m.`, quantidade: posCorte.qtd, unitario: posCorte.valorComJuros, total: posCorte.totalComJuros, principal: posCorte.total }]
+             posCorte.valorComJuros !== null
+               ? { tipo: 'mensais', rotulo: `Parcelas pós-obra (${corte + 1}ª a ${nMensais}ª), com juros de ${String(+(posCorte.jurosMes * 100).toFixed(2)).replace('.', ',')}% a.m.`, quantidade: posCorte.qtd, unitario: posCorte.valorComJuros, total: posCorte.totalComJuros, principal: posCorte.total }
+               : { tipo: 'mensais', rotulo: `Parcelas mensais (${corte + 1}ª a ${nMensais}ª)`, quantidade: posCorte.qtd, unitario: posCorte.valorSemJuros, total: posCorte.total }]
           : [totalMensais > 0 && { tipo: 'mensais', rotulo: 'Parcelas mensais', quantidade: nMensais, unitario: valorMensal, total: totalMensais }]),
         totalAnuais > 0 && { tipo: 'anuais', rotulo: `Parcelas ${nomeInter[1]}`, quantidade: qAnuais, unitario: valorAnual, total: totalAnuais }
       ].filter(Boolean),
@@ -1606,7 +1620,7 @@ window.rotUn = (torre, numero, sep = ', unidade ') => (String(torre) === 'Casas'
     y = linhaTab(['Componente', 'Quantidade', 'Valor unitário', 'Valor total'], ws3, y, { f: 'MS', fundo: COR.vinho, c: COR.branco, semLinha: true });
     res.componentes.forEach((c, k) => { y = linhaTab([c.rotulo, c.quantidade ? String(c.quantidade) : '—', c.unitario ? R(c.unitario) : '—', R(c.total)], ws3, y, { fundo: k % 2 ? null : COR.zebra }); });
     y = linhaTab(['Total da entrada', '', '', R(en.soma)], ws3, y, { f: 'MB', fundo: COR.claro }) + 8;
-    if (en.ajusteCentavos && Math.abs(en.ajusteCentavos) >= 0.01) y = T(`A última parcela mensal tem ajuste de ${R(en.ajusteCentavos)} de arredondamento.`, L, y, { s: 8, c: COR.cinza });
+    if (en.ajusteCentavos && Math.abs(en.ajusteCentavos) >= 0.01) y = T(`A ${en.posCorte && en.posCorte.auto ? `${res.regras.mensaisCorte}ª` : 'última'} parcela mensal tem ajuste de ${R(en.ajusteCentavos)} de arredondamento.`, L, y, { s: 8, c: COR.cinza });
     const nI = en.nomeInter || ['anual', 'anuais'];
     if (en.nAnuais > 0) y = T(`Regra das parcelas ${nI[1]}: cada uma de até ${(res.regras.limiteAnualPctRenda * 100).toFixed(0)}% da renda familiar mensal (limite de ${R(en.limiteAnual)})${en.limiteTotalInter ? `; somadas, até ${String(+(res.regras.intermediariasMaxPctImovel * 100).toFixed(2)).replace('.', ',')}% do valor do imóvel (${R(en.limiteTotalInter)})` : ''}.`, L, y + 2, { s: 8, c: COR.cinza });
     if (en.posCorte && en.posCorte.valorComJuros) y = T(`Parcelas pós-obra da ${res.regras.mensaisCorte + 1}ª à ${en.nMensais}ª: ${en.posCorte.qtd}x de ${R(en.posCorte.valorComJuros)}, já com juros de ${String(+(en.posCorte.jurosMes * 100).toFixed(2)).replace('.', ',')}% a.m. sobre o saldo de ${R(en.posCorte.total)} (${R(en.posCorte.juros)} de juros, fora do total da entrada acima). A correção mensal pelo IPCA não está incluída.`, L, y + 2, { s: 8, c: COR.cinza });
