@@ -372,7 +372,7 @@ function avisarAltura() {
   if (Math.abs(h - ultimaAltura) < 2) return;
   ultimaAltura = h; parent.postMessage({ tipo: 'espelho-altura', h }, '*');
 }
-const slug = (location.hash || '').replace(/^#\/?/, '').split('?')[0] || 'smart-ape-medeiros';
+const slug = (location.hash || '').replace(/^#\/?/, '').split('?')[0] || new URLSearchParams(location.search).get('e') || 'smart-ape-medeiros';
 const cfg = CONFIG[slug];
 
 async function carregarDados() {
