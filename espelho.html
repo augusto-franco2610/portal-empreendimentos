@@ -59,6 +59,7 @@ a { color: inherit; }
 .chip.livre { color: var(--livre); background: rgba(53,208,127,.12); }
 .chip.reserva { color: var(--reserva); background: rgba(245,185,53,.12); }
 .chip.vendida { color: var(--vendida); background: rgba(229,72,77,.13); }
+.chip.barata { color: #FFC94D; background: rgba(255,201,77,.14); }
 #leg-consulta[hidden] { display: none !important; }
 .chip.consulta { color: var(--consulta); background: rgba(127,167,217,.14); }
 .chip.fora { color: #B5B7C2; background: rgba(255,255,255,.07); }
@@ -112,6 +113,8 @@ a { color: inherit; }
 .grade .c.amen { background: transparent; border: 1px dashed rgba(255,184,107,.5); color: var(--amenidade); font-size: 9px; cursor: default; }
 .grade .c.apagada { opacity: .22; }
 .grade .c.sel { outline: 2px solid #fff; outline-offset: 1px; }
+.grade .c.barata, .grade-casas .c.barata { outline: 2px solid #FFC94D; outline-offset: 1px; position: relative; }
+.grade .c.barata::after, .grade-casas .c.barata::after { content: '★'; position: absolute; top: -7px; right: -5px; font-size: 11px; color: #FFC94D; text-shadow: 0 0 2px #000; }
 
 .dica { position: fixed; z-index: 7; pointer-events: none; padding: 8px 11px; border-radius: 10px; background: rgba(10,11,16,.94); border: 1px solid var(--linha); font-size: 12px; line-height: 1.45; opacity: 0; transform: translateY(4px); transition: opacity .12s, transform .12s; white-space: nowrap; }
 .dica.on { opacity: 1; transform: none; }
@@ -1965,6 +1968,26 @@ function iniciar(DATA) {
   const selLuz = new THREE.PointLight(0xffffff, 0, 7); scene.add(selLuz);
   const selBase = new THREE.Vector3(1, 1, 1);
 
+  // unidade disponível mais barata: contorno dourado e etiqueta sempre visível
+  const maisBarata = unidades.filter((r) => r.estado === 'livre' && r.u && r.u.preco > 0).sort((a, b) => a.u.preco - b.u.preco)[0] || null;
+  if (maisBarata) {
+    const gp = maisBarata.pk.geometry.parameters;
+    const cx = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: 0xFFC94D, toneMapped: false, depthTest: false, transparent: true }));
+    cx.scale.set(gp.width * ESC + 0.18, gp.height * ESC + 0.1, gp.depth * ESC + 0.18); cx.position.copy(maisBarata.centro);
+    maisBarata.pk.getWorldQuaternion(cx.quaternion); cx.renderOrder = 10; scene.add(cx);
+    const c = document.createElement('canvas'); c.width = 640; c.height = 220; const g = c.getContext('2d');
+    g.fillStyle = 'rgba(12,14,22,.88)'; g.strokeStyle = '#FFC94D'; g.lineWidth = 8;
+    g.beginPath(); if (g.roundRect) g.roundRect(8, 8, 624, 170, 40); else g.rect(8, 8, 624, 170); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(300, 176); g.lineTo(320, 214); g.lineTo(340, 176); g.closePath(); g.fillStyle = '#FFC94D'; g.fill();
+    g.textAlign = 'center'; g.fillStyle = '#FFC94D'; g.font = '800 58px Montserrat, sans-serif'; g.fillText('★ MAIS BARATA', 320, 82);
+    g.fillStyle = '#FFFFFF'; g.font = '700 44px Montserrat, sans-serif'; g.fillText(`${nomeUn(maisBarata)} · ${Rk(maisBarata.u.preco)}`, 320, 146);
+    const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
+    const et = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, toneMapped: false, depthTest: false }));
+    const alt = gp.height * ESC;
+    et.scale.set(7.6, 2.61, 1); et.center.set(0.5, 0); et.position.copy(maisBarata.centro).add(new THREE.Vector3(0, alt / 2 + 0.15, 0)); et.renderOrder = 11; scene.add(et);
+    maisBarata.barata = true;
+  }
+
   // ---------- cores ----------
   let modoCor = 'fachada';
   const corBase = (r) => C(r.ok === false ? COR.apagada : COR[r.estado]);
@@ -2102,7 +2125,7 @@ function iniciar(DATA) {
     const tags = [studio ? 'Studio' : tp.dormitorios && `${tp.dormitorios} dorms${tp.suites ? ` · ${tp.suites} suíte` : ''}`, tp.vagas && `${tp.vagas} vaga`, ...(cfg.extrasFixos && !tp.dormitorios ? cfg.extrasFixos : []), typeof cfg.varanda === 'function' ? cfg.varanda(u) : cfg.varanda, ...extras(r)].filter(Boolean);
     const obsLimpa = (u.observacao || '').split(' · ').filter((s) => !/^(Sol da|Unidade PNE|avaliação)/i.test(s) && !(f && /^fluxo da tabela/i.test(s))).join(' · ');
     alvo.innerHTML = `
-      <span class="chip ${st}">${ROT_EST[st]}</span>
+      <span class="chip ${st}">${ROT_EST[st]}</span>${r.barata ? ' <span class="chip barata">★ A mais barata</span>' : ''}
       <h2 class="un-titulo">${nomeUn(r)}</h2>
       <p class="un-sub">${esc((tp.nome || u.tipologia_nome || '').replace(/\s*\(.*\)/, ''))}${u.area ? ' · ' + m2(u.area) : ''} · ${andarTxt(r.andar)}</p>
       <div class="tags">${tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>
@@ -2145,7 +2168,7 @@ function iniciar(DATA) {
         fl.casas.forEach((f) => {
           const r = unidades.find((x) => x.final === f); if (!r) return;
           const pr = r.u && r.u.preco ? Rk(r.u.preco) : '';
-          h += `<button class="c ${r.estado}${r.ok === false ? ' apagada' : ''}${selecionada === r ? ' sel' : ''}" data-b="${r.bloco}" data-a="${r.andar}" data-f="${r.final}" title="Casa ${f} · ${ROT_EST[r.estado]}${pr ? ' · ' + pr : ''}">${f}</button>`;
+          h += `<button class="c ${r.estado}${r.ok === false ? ' apagada' : ''}${selecionada === r ? ' sel' : ''}${r.barata ? ' barata' : ''}" data-b="${r.bloco}" data-a="${r.andar}" data-f="${r.final}" title="Casa ${f} · ${ROT_EST[r.estado]}${pr ? ' · ' + pr : ''}${r.barata ? ' · a mais barata' : ''}">${f}</button>`;
         });
         h += '</div>';
       });
@@ -2168,7 +2191,7 @@ function iniciar(DATA) {
         if (!r) { h += '<span></span>'; return; }
         if (r.amen) { h += `<span class="c amen" title="${esc(r.amen)}">salão</span>`; return; }
         const pr = r.u && r.u.preco ? `${Rk(r.u.preco)}` : '';
-        h += `<button class="c ${r.estado}${r.ok === false ? ' apagada' : ''}${selecionada === r ? ' sel' : ''}" data-b="${r.bloco}" data-a="${r.andar}" data-f="${r.final}" title="Apto ${numUn(r.andar, r.final)} · ${ROT_EST[r.estado]}${pr ? ' · ' + pr : ''}">${numUn(r.andar, r.final)}</button>`;
+        h += `<button class="c ${r.estado}${r.ok === false ? ' apagada' : ''}${selecionada === r ? ' sel' : ''}${r.barata ? ' barata' : ''}" data-b="${r.bloco}" data-a="${r.andar}" data-f="${r.final}" title="Apto ${numUn(r.andar, r.final)} · ${ROT_EST[r.estado]}${pr ? ' · ' + pr : ''}${r.barata ? ' · a mais barata' : ''}">${numUn(r.andar, r.final)}</button>`;
       });
     });
     box.innerHTML = h + '</div>';
