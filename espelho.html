@@ -1283,7 +1283,7 @@ function iniciar(DATA) {
           if (j % 2 === 0) cx(0.8, 0.5, 0.8, mat(0x5E8F45), x - nx * 1.2, 0.3, z - nz * 1.2, false);       // jardineira
         }
       }
-      const pg = placa('EDIFÍCIO GARAGEM', '4 pavimentos + visitantes', '#E6E6EA'); pg.position.set(-30 * ESC, 1.6, 22 * ESC); pg.scale.set(8.5, 2.6, 1);
+      const pg = placa('EDIFÍCIO GARAGEM', '4 pavimentos + visitantes', '#E6E6EA'); pg.position.set(20 * ESC, 1.6, 21 * ESC); pg.scale.set(8.5, 2.6, 1);
     }
     // estacionamento de visitantes nas pontas, no nível da rua (o da B2 mais baixo)
     [[40.8, 61.3, 25.5], [-54.2, -36.2, 13.6], [-54.2, -36.2, 19.6]].forEach(([x0, x1, z]) => { const yr = yRua((x0 + x1) / 2); cx(x1 - x0, 0.14, 6.4, mat(0x6E6F72), (x0 + x1) / 2, yr + 0.08, z, false); for (let x = x0 + 1.2; x < x1; x += 2.5) cx(0.1, 0.03, 4.8, mat(0xF2F2F2), x, yr + 0.17, z + 0.6, false); });
@@ -1294,11 +1294,13 @@ function iniciar(DATA) {
       g.font = '700 92px Georgia, serif'; g.fillText('Bosque', 270, 180); g.font = '600 22px Montserrat, sans-serif'; g.fillText('J U N D I A Í', 270, 214);
       const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
     })();
-    // Portaria na frente, entre as torres, no nível da rua (renders "Fachada" e "Portaria" da apresentação vertical, p. 6 e 7):
+    // Portaria entre as torres (renders "Fachada" e "Portaria" da apresentação vertical, p. 6 e 7):
     // marquise branca sobre o acesso, parede cinza com o nome, volumes revestidos de madeira com janelas iluminadas,
     // portões pretos separados para moradores e visitantes e floreira baixa ao longo da calçada
     {
-      const pg = new THREE.Group(); pg.position.set(-2, 0, 22); sg.add(pg);
+      // ao fundo do edifício garagem (borda voltada para as torres), no nível da cobertura, ao lado da rampa circular
+      // (correção do Franco, 20/12/2026); alinhada com a borda interna da garagem nesse trecho
+      const pg = new THREE.Group(); pg.position.set(-18, 0, 12.6); pg.rotation.y = -Math.atan2(10.2 - 5.6, -8.1 + 35.5); sg.add(pg);
       const px = (w, h, d, m, x, y, z, sombra = true) => caixa(w, h, d, m, x, y, z, sombra, pg);
       const mMad = mat(0x8A5A38, { roughness: 0.75 }), mCinzaE = mat(0x4E4C4A), mCinzaC = mat(0xA9A6A1), mPreto = mat(0x1E1F21);
       const luz = new THREE.MeshStandardMaterial({ color: C(0xFFD9A0), emissive: C(0xFFB866), emissiveIntensity: 0.9, roughness: 0.4 });
