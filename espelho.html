@@ -1283,12 +1283,39 @@ function iniciar(DATA) {
       g.font = '700 92px Georgia, serif'; g.fillText('Bosque', 270, 180); g.font = '600 22px Montserrat, sans-serif'; g.fillText('J U N D I A Í', 270, 214);
       const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
     })();
-    const yP = yRua(34.8);
-    const totem = new THREE.Mesh(new THREE.BoxGeometry(6.5, 6.5, 1.4), [mat(0x4A3A30), mat(0x4A3A30), mat(0x4A3A30), mat(0x4A3A30), new THREE.MeshStandardMaterial({ map: texNome, roughness: 0.8 }), mat(0x4A3A30)]);
-    totem.position.set(39.3, yP + 3.25, 31); totem.castShadow = true; sg.add(totem);
-    cx(8, 0.45, 5, mat(0xF2F0EC), 33.3, yP + 4.2, 30.4);                                   // marquise
-    cx(3.2, 3.4, 3, mat(0x8A5A38), 31.6, yP + 1.7, 29.8);                                     // guarita revestida de madeira
-    for (let k = 0; k < 9; k++) cx(0.12, 2.2, 0.12, mat(0x2A2B2D), 37.3 - k * 0.6, yP + 1.1, 32);   // portão
+    // Portaria na frente, entre as torres, no nível da rua (renders "Fachada" e "Portaria" da apresentação vertical, p. 6 e 7):
+    // marquise branca sobre o acesso, parede cinza com o nome, volumes revestidos de madeira com janelas iluminadas,
+    // portões pretos separados para moradores e visitantes e floreira baixa ao longo da calçada
+    {
+      const pg = new THREE.Group(); pg.position.set(-2, 0, 22); sg.add(pg);
+      const px = (w, h, d, m, x, y, z, sombra = true) => caixa(w, h, d, m, x, y, z, sombra, pg);
+      const mMad = mat(0x8A5A38, { roughness: 0.75 }), mCinzaE = mat(0x4E4C4A), mCinzaC = mat(0xA9A6A1), mPreto = mat(0x1E1F21);
+      const luz = new THREE.MeshStandardMaterial({ color: C(0xFFD9A0), emissive: C(0xFFB866), emissiveIntensity: 0.9, roughness: 0.4 });
+      px(34, 0.12, 9, mat(0xCFCAC0), 0, 0.06, 3.5, false);                                   // piso da portaria
+      // volume de madeira à esquerda (lado da B1): hall de entrada, 2 pavimentos
+      px(9, 6.2, 6, mMad, 11, 3.1, 2.5); px(9.2, 0.3, 6.2, mat(0xEDEBE6), 11, 6.35, 2.5);
+      [[8, 1.6], [11, 1.6], [14, 1.6], [8, 4.4], [11, 4.4], [14, 4.4]].forEach(([x, y]) => px(1.9, 1.2, 0.08, luz, x, y, 5.53, false));
+      // bloco cinza escuro alto atrás (caixa de escada / elevadores da garagem)
+      px(6, 8.5, 5, mCinzaE, 3.5, 4.25, -1.5);
+      // parede cinza com o nome do empreendimento
+      const nome = new THREE.Mesh(new THREE.BoxGeometry(5.5, 4.2, 0.8), [mCinzaC, mCinzaC, mCinzaC, mCinzaC, new THREE.MeshStandardMaterial({ map: texNome, roughness: 0.8 }), mCinzaC]);
+      nome.position.set(2.5, 2.1, 5.4); nome.castShadow = true; pg.add(nome);
+      // marquise branca em balanço sobre o acesso de pedestres e veículos
+      px(17, 0.45, 7.5, mat(0xF4F2EE), -3.5, 4.3, 3.6); px(17, 0.05, 7.3, luz, -3.5, 4.06, 3.6, false);
+      px(0.35, 4.1, 0.35, mCinzaC, -11.6, 2.05, 6.8);
+      // guarita de madeira com vidro (espera de segurança dos pedestres)
+      px(4.5, 3.4, 4, mMad, -2.2, 1.7, 2.6); px(3.4, 1.3, 0.08, luz, -2.2, 1.9, 4.63, false);
+      // portões pretos: pedestres (moradores e visitantes) e veículos
+      for (let k = 0; k < 10; k++) px(0.1, 2.3, 0.1, mPreto, -0.2 + k * 0.32, 1.15, 5.2);
+      for (let k = 0; k < 22; k++) px(0.1, 2.3, 0.1, mPreto, -11.2 + k * 0.32, 1.15, 5.6);
+      px(7.2, 0.12, 0.12, mPreto, -7.8, 2.3, 5.6); px(3.4, 0.12, 0.12, mPreto, 1.4, 2.3, 5.2);
+      // volume de madeira à direita (lado da B2) com janelas, e muro
+      px(7, 3.6, 5, mMad, -16, 1.8, 2.5); [[-18, 1.9], [-14.5, 1.9]].forEach(([x, y]) => px(2, 1.1, 0.08, luz, x, y, 5.03, false));
+      px(0.4, 2.2, 0.4, mCinzaC, -19.7, 1.1, 5.2);
+      // floreira baixa com arbustos ao longo da calçada
+      px(30, 0.5, 1.1, mat(0x7E7A73), -2, 0.25, 7.6, false);
+      for (let x = -16; x < 13; x += 1.2) { const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.45, 0), mat(0x4C7A3A)); b.position.set(x, 0.75, 7.6); pg.add(b); }
+    }
     // rampa circular (cilindro branco com faixas) da cobertura das garagens até a praça, e arquibancada em semicírculo
     const mBranco = mat(0xEFEEEA), mFaixa = mat(0x9E9C97), yRot = 0, hRot = yRot - NPR;
     const rampa = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 7.5, hRot, 48), mBranco); rampa.position.set(PRACA[0], NPR + hRot / 2, PRACA[1] - 2); rampa.castShadow = rampa.receiveShadow = true; sg.add(rampa);
