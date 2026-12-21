@@ -45,6 +45,10 @@ a { color: inherit; }
 .grupo { display: flex; gap: 2px; padding: 4px; max-width: 100%; overflow-x: auto; scrollbar-width: none; border-radius: 999px; background: var(--painel); border: 1px solid var(--linha); backdrop-filter: blur(10px); }
 .grupo button { padding: 7px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: var(--sec); white-space: nowrap; }
 .grupo button[aria-pressed="true"] { background: var(--vinho); color: #fff; }
+.solgrupo { align-items: center; gap: 8px; padding: 4px 6px 4px 14px; }
+.solgrupo input { width: 130px; accent-color: #FFC94D; }
+.solgrupo b { font: 600 12.5px 'JetBrains Mono', monospace; color: #FFD27A; white-space: nowrap; min-width: 118px; }
+@media (max-width: 900px) { .solgrupo input { width: 120px; } .solgrupo b { min-width: 0; } }
 .grupo button:not([aria-pressed="true"]):hover { color: var(--texto); }
 
 .legenda { position: fixed; z-index: 4; left: 18px; bottom: 18px; display: grid; gap: 6px; font-size: 12px; color: var(--sec); background: var(--painel); border: 1px solid var(--linha); border-radius: 12px; padding: 10px 12px; }
@@ -2230,13 +2234,90 @@ function iniciar(DATA) {
   filtro.cor = 'fachada';
   $('#filtros').innerHTML = grupos.filter(Boolean).map((gr) => `<div class="grupo" role="group">${gr.op.map(([v, t]) => `<button data-k="${gr.k}" data-v="${v}" aria-pressed="${filtro[gr.k] === v}">${esc(t)}</button>`).join('')}</div>`).join('');
   $('#filtros').addEventListener('click', (ev) => {
-    const b = ev.target.closest('button'); if (!b) return;
+    const b = ev.target.closest('button'); if (!b || !b.dataset.k) return;
     filtro[b.dataset.k] = b.dataset.v;
     if (b.dataset.k === 'cor') modoCor = b.dataset.v;
     document.querySelectorAll(`#filtros button[data-k="${b.dataset.k}"]`).forEach((x) => x.setAttribute('aria-pressed', x === b));
     if (b.dataset.k === 'bloco') { isolar(b.dataset.v); focarBloco(b.dataset.v); if (b.dataset.v !== 'todos') gradeBloco = b.dataset.v; }
     aplicar();
   });
+
+  // ---------- caminho do sol e horário ----------
+  // Jundiaí: latitude 23,19° S; hora solar ≈ hora local − 7 min (longitude 46,88° O, fuso −3).
+  // No espelho o nascente é +z e o norte é +x, antes do giro de cada empreendimento (giroSol).
+  const LAT = -23.19 * Math.PI / 180;
+  const declHoje = (() => { const d = new Date(), n = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5); return -23.44 * Math.cos(2 * Math.PI / 365 * (n + 10)); })();
+  const DATAS = { hoje: declHoje, inverno: 23.44, verao: -23.44 };
+  const solCfg = { data: 'hoje', hora: (() => { const d = new Date(), h = d.getHours() + d.getMinutes() / 60; return h >= 6.5 && h <= 17.75 ? Math.round(h * 4) / 4 : 15.5; })() };
+  const mcS = cfg.marcasSol || { centro: [0, 0], raio: 30 };
+  const cenSol = new THREE.Vector3(mcS.centro[0], 0, mcS.centro[1]), RS = mcS.raio * 1.5;
+  const dirSol = (hora, decl) => {
+    const H = (hora - 12 - 0.12) * 15 * Math.PI / 180, d = decl * Math.PI / 180;
+    const up = Math.sin(LAT) * Math.sin(d) + Math.cos(LAT) * Math.cos(d) * Math.cos(H);
+    const les = -Math.cos(d) * Math.sin(H), nor = Math.cos(LAT) * Math.sin(d) - Math.sin(LAT) * Math.cos(d) * Math.cos(H);
+    return { v: girar(new THREE.Vector3(nor, up, les)).normalize(), el: Math.asin(up), az: Math.atan2(les, nor) };
+  };
+  const solPath = new THREE.Group(); scene.add(solPath);
+  const rotH = (txt) => {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 64; const g = c.getContext('2d');
+    g.fillStyle = 'rgba(12,14,22,.78)'; g.beginPath(); if (g.roundRect) g.roundRect(4, 4, 120, 56, 26); else g.rect(4, 4, 120, 56); g.fill();
+    g.fillStyle = '#FFD27A'; g.font = '800 34px Montserrat, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, 64, 34);
+    const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, toneMapped: false, fog: false })); sp.scale.set(RS * 0.09, RS * 0.045, 1); return sp;
+  };
+  const desenharCaminho = () => {
+    solPath.children.slice().forEach((o) => { solPath.remove(o); o.geometry && o.geometry.dispose(); });
+    const decl = DATAS[solCfg.data], pts = [];
+    for (let h = 4.5; h <= 19.5; h += 0.05) { const { v, el } = dirSol(h, decl); if (el > -0.02) pts.push(cenSol.clone().addScaledVector(v, RS)); }
+    const linha = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xFFD27A, transparent: true, opacity: 0.85, fog: false, toneMapped: false }));
+    solPath.add(linha);
+    for (let h = 6; h <= 18; h++) {
+      const { v, el } = dirSol(h, decl); if (el < 0.01) continue;
+      const p = cenSol.clone().addScaledVector(v, RS);
+      const bola = new THREE.Mesh(new THREE.SphereGeometry(RS * 0.008, 10, 8), new THREE.MeshBasicMaterial({ color: 0xFFD27A, toneMapped: false, fog: false })); bola.position.copy(p); solPath.add(bola);
+      if (h % 3 === 0) { const r = rotH(`${h}h`); r.position.copy(p).add(new THREE.Vector3(0, RS * 0.05, 0)); solPath.add(r); }
+    }
+  };
+  const hemi = scene.children.find((o) => o.isHemisphereLight);
+  sol.target.position.copy(cenSol); scene.add(sol.target);
+  solAstro.scale.setScalar(RS * 0.006);
+  const CEU_COR = { dia: [0x2F6FC0, 0x8DB8E8, 0xE6EEF2], tarde: [0x101A3A, 0x4D5A8C, 0xF0A868], noite: [0x05070F, 0x101830, 0x2A2440] };
+  const mix3 = (a, b, k) => new THREE.Color(a).lerp(new THREE.Color(b), k);
+  const DIRS = ['norte', 'nordeste', 'leste', 'sudeste', 'sul', 'sudoeste', 'oeste', 'noroeste'];
+  const aplicarSol = () => {
+    const { v, el, az } = dirSol(solCfg.hora, DATAS[solCfg.data]);
+    solAstro.position.copy(cenSol).addScaledVector(v, RS);
+    const dist = RS * 2.6;
+    sol.position.copy(cenSol).addScaledVector(v, dist);
+    if (sol.shadow.camera.far < dist + 120) { sol.shadow.camera.far = dist + 120; sol.shadow.camera.updateProjectionMatrix(); }
+    const kDia = THREE.MathUtils.smoothstep(el, 0.05, 0.5), kLuz = THREE.MathUtils.smoothstep(el, -0.04, 0.12);
+    sol.intensity = 1.6 * kLuz;
+    sol.color.copy(C(0xFFB070)).lerp(C(0xFFF4E2), kDia);
+    if (hemi) hemi.intensity = 0.28 + 0.5 * kLuz;
+    const base = el < 0 ? CEU_COR.noite : CEU_COR.tarde;
+    const u = ceu.material.uniforms;
+    u.solDir.value.copy(v.y < 0.02 ? v.clone().setY(0.02).normalize() : v);
+    u.topo.value.copy(mix3(base[0], CEU_COR.dia[0], kDia).convertSRGBToLinear());
+    u.meio.value.copy(mix3(base[1], CEU_COR.dia[1], kDia).convertSRGBToLinear());
+    u.base.value.copy(mix3(base[2], CEU_COR.dia[2], kDia).convertSRGBToLinear());
+    if (scene.fog) scene.fog.color.copy(mix3(0x7A6E7E, 0xB9C8D8, kDia).convertSRGBToLinear());
+    const hh = Math.floor(solCfg.hora), mm = Math.round((solCfg.hora - hh) * 60);
+    const graus = Math.round(el * 180 / Math.PI), lado = DIRS[Math.round(((az * 180 / Math.PI) + 360) % 360 / 45) % 8];
+    const txt = $('#sol-txt'); if (txt) txt.textContent = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')} · ${el < 0 ? 'sem sol' : `${lado} ${graus}°`}`;
+  };
+  {
+    const gr = document.createElement('div'); gr.className = 'grupo solgrupo'; gr.setAttribute('role', 'group');
+    gr.innerHTML = `<span aria-hidden="true">☀</span><input type="range" id="sol-hora" min="5.5" max="18.75" step="0.25" value="${solCfg.hora}" aria-label="Horário do sol"><b id="sol-txt"></b>` +
+      [['hoje', 'Hoje'], ['inverno', 'Inverno'], ['verao', 'Verão']].map(([k, t]) => `<button data-sd="${k}" aria-pressed="${solCfg.data === k}">${t}</button>`).join('');
+    $('#filtros').appendChild(gr);
+    gr.querySelector('input').addEventListener('input', (ev) => { solCfg.hora = Number(ev.target.value); aplicarSol(); });
+    gr.addEventListener('click', (ev) => {
+      const b = ev.target.closest('button[data-sd]'); if (!b) return;
+      solCfg.data = b.dataset.sd; gr.querySelectorAll('button[data-sd]').forEach((x) => x.setAttribute('aria-pressed', x === b));
+      desenharCaminho(); aplicarSol();
+    });
+    desenharCaminho(); aplicarSol();
+  }
 
   // mostra só o bloco escolhido (os outros taparia a fachada)
   function isolar(b) { Object.entries(blocosGrupo).forEach(([k, g]) => { g.visible = b === 'todos' || k === b; }); }
