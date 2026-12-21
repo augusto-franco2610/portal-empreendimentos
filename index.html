@@ -2138,6 +2138,14 @@ window.rotUn = (torre, numero, sep = ', unidade ') => (String(torre) === 'Casas'
 
   // ================= Dados e armazenamento local =================
   const DATA = window.PORTAL_DATA;
+  // Faixa de preço sempre a partir das unidades disponíveis: mais barata e mais cara (atualiza sozinha a cada tabela ou mapa novo)
+  (DATA.emps || []).forEach((e) => {
+    const precos = (e.unidades || []).filter((u) => u.disponibilidade === 'Disponível' && Number(u.preco) > 0).map((u) => Number(u.preco));
+    if (!precos.length) return;
+    e.preco_min = Math.min(...precos);
+    e.preco_max = Math.max(...precos);
+    e.preco_auto = precos.length;
+  });
   const LS = {
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
@@ -2438,6 +2446,7 @@ window.rotUn = (torre, numero, sep = ', unidade ') => (String(torre) === 'Casas'
 
   // ================= Catálogo =================
   function faixaPreco(e) {
+    if (e.preco_auto) return { v: e.preco_max !== e.preco_min ? `${Rk(e.preco_min)} a ${Rk(e.preco_max)}` : `${Rk(e.preco_min)}`, n: `Mais barata e mais cara entre as ${e.preco_auto} unidades disponíveis` };
     if (e.preco_min && e.preco_max && e.preco_max !== e.preco_min) return { v: `${Rk(e.preco_min)} a ${Rk(e.preco_max)}`, n: e.preco_fonte ? 'Referência, veja a origem na página' : '' };
     if (e.preco_min) return { v: `A partir de ${Rk(e.preco_min)}`, n: 'Valor de referência, não é tabela oficial' };
     if (e.avaliacao_min) return { v: e.avaliacao_max !== e.avaliacao_min ? `Avaliação ${Rk(e.avaliacao_min)} a ${Rk(e.avaliacao_max)}` : `Avaliação ${Rk(e.avaliacao_min)}`, n: 'Avaliação Caixa, sem tabela de venda' };
@@ -2639,7 +2648,7 @@ window.rotUn = (torre, numero, sep = ', unidade ') => (String(torre) === 'Casas'
             <div class="acoes">${e.status_comercial ? `<span class="chip escuro">${esc(e.status_comercial)}</span>` : ''}${e.programa ? `<span class="chip">${esc(e.programa)}</span>` : ''}</div>
             <h1 data-split>${esc(e.nome)}</h1>
             <p class="exp-onde">${esc([e.incorporadora, [e.bairro, e.cidade].filter(Boolean).join(', ')].filter(Boolean).join(' · ') || 'Localização a confirmar')}</p>
-            <div class="exp-preco"><span>${esc(fp.v)}</span>${fp.n || e.preco_fonte ? `<small>${esc(e.preco_fonte || fp.n)}</small>` : ''}</div>
+            <div class="exp-preco"><span>${esc(fp.v)}</span>${fp.n || e.preco_fonte ? `<small>${esc(e.preco_auto ? fp.n : e.preco_fonte || fp.n)}</small>` : ''}</div>
             <div class="acoes">
               <a class="btn prim" href="#/simulador?emp=${e.id}">${IC.calc}Simular financiamento</a>
               ${ESPELHO3D.includes(e.slug) ? `<a class="btn espelho3d" href="espelho.html?v=${ESPELHO_VER}#${esc(e.slug)}">Espelho 3D</a>` : ''}
