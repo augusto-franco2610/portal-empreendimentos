@@ -1174,20 +1174,19 @@ function iniciar(DATA) {
     const sg = new THREE.Group(); sg.scale.setScalar(ESC); scene.add(sg);
     const cx = (w, h, d, m, x, y, z, sombra = true, giro = 0) => { const me = caixa(w, h, d, m, x, y, z, sombra, sg); me.rotation.y = giro; return me; };
     const asf = mat(0x47494D), grama = mat(0x4E7A3E), calc = mat(0xBDB6A8), faixa = mat(0xE8E8E8);
-    // desnível pela implantação 897-22 FL09 R02 (cotas dos caminhos) e pela maquete do stand (foto de 28/11/2026):
-    // B1 num platô na cota ~810, a praça da rampa circular na ~805 e a B2 na ~802, 8 m abaixo da B1.
-    // A rua desce da B1 para a B2 (o estacionamento de visitantes ao lado da B2 fica abaixo da cobertura da garagem);
-    // a cota da rua não está na planta: estimada com as torres uns 6 m abaixo da rua nas pontas.
-    const NB1 = -6, NPR = -11, NB2 = -14, NIV = NB1;
-    const yRua = (x) => (x >= 15 ? 0 : x <= -20 ? -8 : -8 * (15 - x) / 35);
+    // desnível pelo projeto do Edifício Garagem (Conceito Viver, lote B, plantas 1:450 enviadas pelo Franco em 20/12/2026):
+    // térreo da garagem no nível da rua (visitantes) = 0 (~813,15); 1º inferior 810,35; 2º 807,55; 3º 804,75; 4º 801,95.
+    // B2 e a praça na 801,95; a ala dos finais 1 a 6 da B1 na 804,75 e a ala dos finais 7 a 12 na 810,35 (aterro em volta,
+    // por isso a B1 não tem térreo e 1º andar nos finais 7 a 12). Áreas hachuradas de cada planta = terra acima daquela cota.
+    const NB1 = -8.4, NPR = -11.2, NB2 = -11.2, NIV = NB1;
+    const yRua = () => 0;
+    const T5 = [[72.8,12.2],[24.8,9.9],[24.8,5.8],[13.3,-2.2],[-1.1,0.1],[13.3,-25.5],[38.5,-18.2],[73.5,-14.8]], T4 = [[73.3,12.9],[34.9,10.4],[35.6,-11.1],[66.3,-10.0],[66.3,-15.7],[73.3,-15.7]], T3 = [[68.7,13.0],[38.9,11.9],[39.6,2.7],[38.5,-10.5],[64.8,-11.4],[67.1,-5.3],[72.8,-4.1],[70.5,3.9]];
+    const GAR_EXT = [[70.8,29.4],[46.8,28.5],[24.0,26.7],[1.1,24.4],[-21.8,22.1],[-44.6,19.1],[-61.1,14.8]], GAR_INN = [[-59.5,-0.8],[-35.5,5.6],[-8.1,10.2],[17.1,11.6],[22.8,11.8],[46.8,12.9],[70.8,13.9]], PRACA = [4.5,11.6];
+    const dentro = (x, z, pol) => { let d = false; for (let i = 0, j = pol.length - 1; i < pol.length; j = i++) { const [xi, zi] = pol[i], [xj, zj] = pol[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) d = !d; } return d; };
     const degrau = (v, p) => Math.round(v / p) * p;
     const hPlato = (x, z) => {
-      let h;
-      if (x >= 4) h = NB1; else if (x <= 0) h = NB2; else h = degrau(NB2 + (NB1 - NB2) * x / 4, 2);           // arrimo em degraus entre as torres
-      if (x > -10 && x < 7 && z < -17) h = NPR;                                                                 // quadra entre as torres, nos fundos
-      if (Math.hypot(x - 1.4, z - 6) < 10) h = NPR;                                                             // praça ao pé da rampa circular
-      if (x < -5 && z > 4) h = Math.min(yRua(x) - 0.2, degrau(NB2 + (z - 4) * 0.75, 1.5));                    // terraços da B2 subindo até o estacionamento
-      if (x > 28 && z > 9) h = Math.min(yRua(x) - 0.2, degrau(NB1 + (z - 9) * 1.2, 1.5));                     // terraços da B1 até o estacionamento da ponta (maquete)
+      let h = NB2;
+      if (dentro(x, z, T3)) h = -2.8; else if (dentro(x, z, T4)) h = -5.6; else if (dentro(x, z, T5)) h = -8.4;
       if (z < -34) h = h + Math.min(1, (-34 - z) / 13) * (0 - h);                                               // encosta da mata nos fundos
       return h;
     };
@@ -1216,13 +1215,9 @@ function iniciar(DATA) {
         if (hz - h > 1.2) cx(1.5, 1.1, 0.06, mat(0x2A2A2C), x, hz + 0.55, z + 0.75, false);
       }
     }
-    // faixa da frente no nível da rua e muro de arrimo atrás das garagens, acompanhando a descida da rua
-    for (let x = -75; x < 75; x += 5) {
-      const xc = x + 2.5, yr = yRua(xc), hb = hPlato(xc, 12.6);
-      cx(5.05, 0.1, 10.6, grama, xc, yr + 0.05, 29.7, false);
-      if (!((xc > -7.5 && xc < 29.4) || (xc > -35 && xc < -14.4))) cx(5.05, 0.1, 11.4, grama, xc, yr + 0.05, 18.7, false);
-      cx(5.05, yr - hb + 0.2, 0.8, mat(0xA9A7A2), xc, (yr + hb) / 2, 13, true);
-    }
+    // gramado no nível da rua entre a garagem e a estrada
+    for (let x = -75; x < 75; x += 5) cx(5.05, 0.1, 10.6, grama, x + 2.5, 0.05, 29.7, false);
+    cx(150, 0.1, 12, grama, 0, -0.2, 19, false);                                                         // aterro no nível da rua nas pontas da garagem
     [-75, 75].forEach((x) => { const hb = x < 0 ? NB2 : NB1, yt = x < 0 ? -8 : 0; cx(0.8, yt - hb, 47, mat(0x6B5A48), x, (yt + hb) / 2, -10.5, true); });   // taludes laterais
     void asf; void faixa;
     // Estrada Velha da Boiada em curva, pela implantação 897-22 FL09 R02, descendo da B1 para a B2
@@ -1258,7 +1253,27 @@ function iniciar(DATA) {
         cx(w, 0.5, 0.9, mat(0x5E8F45), xc, h + 0.3, z1 - 0.6);                                          // jardineira
       }
     };
-    garagem(-7.5, 29.4, 13.1, 24.4); garagem(-35, -14.4, 13.1, 24.4);
+    void garagem;
+    // Edifício Garagem contínuo ao longo da estrada: 4 pavimentos inferiores + térreo de visitantes na cobertura
+    {
+      const pts = [...GAR_INN, ...GAR_EXT];
+      const sh = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
+      const geo = new THREE.ExtrudeGeometry(sh, { depth: -NB2, bevelEnabled: false }); geo.rotateX(-Math.PI / 2);
+      const me = new THREE.Mesh(geo, [mat(0x9C9B97), mConc]); me.position.y = NB2; me.castShadow = me.receiveShadow = true; sg.add(me);
+      for (let k = 0; k < GAR_INN.length - 1; k++) {
+        const [xa, za] = GAR_INN[k], [xb, zb] = GAR_INN[k + 1], L = Math.hypot(xb - xa, zb - za), ang = -Math.atan2(zb - za, xb - xa);
+        const nx = (zb - za) / L, nz = -(xb - xa) / L;                                                    // normal para o lado das torres
+        const n = Math.max(1, Math.ceil(L / 3));
+        for (let j = 0; j < n; j++) {
+          const t = (j + 0.5) / n, x = xa + (xb - xa) * t, z = za + (zb - za) * t, chao = hPlato(x + nx * 1.5, z + nz * 1.5);
+          [-11.2, -8.4, -5.6, -2.8].forEach((L0) => { if (chao < L0 + 0.9) cx(L / n - 0.5, 1.2, 0.3, mConcEsc, x + nx * 0.05, L0 + 1.6, z + nz * 0.05, false, ang); });
+          cx(L / n + 0.05, 0.12, 0.25, mat(0xD6D4CF), x, -0.06, z, false, ang);                            // borda da laje de cobertura
+          cx(L / n + 0.05, 1.1, 0.12, mGuardaEsc, x, 0.6, z, false, ang);                                  // guarda-corpo da cobertura
+          if (j % 2 === 0) cx(0.8, 0.5, 0.8, mat(0x5E8F45), x - nx * 1.2, 0.3, z - nz * 1.2, false);       // jardineira
+        }
+      }
+      const pg = placa('EDIFÍCIO GARAGEM', '4 pavimentos + visitantes', '#E6E6EA'); pg.position.set(-30 * ESC, 1.6, 22 * ESC); pg.scale.set(8.5, 2.6, 1);
+    }
     // estacionamento de visitantes nas pontas, no nível da rua (o da B2 mais baixo)
     [[40.8, 61.3, 25.5], [-54.2, -36.2, 13.6], [-54.2, -36.2, 19.6]].forEach(([x0, x1, z]) => { const yr = yRua((x0 + x1) / 2); cx(x1 - x0, 0.14, 6.4, mat(0x6E6F72), (x0 + x1) / 2, yr + 0.08, z, false); for (let x = x0 + 1.2; x < x1; x += 2.5) cx(0.1, 0.03, 4.8, mat(0xF2F2F2), x, yr + 0.17, z + 0.6, false); });
     const texNome = (() => {
@@ -1275,12 +1290,12 @@ function iniciar(DATA) {
     cx(3.2, 3.4, 3, mat(0x8A5A38), 31.6, yP + 1.7, 29.8);                                     // guarita revestida de madeira
     for (let k = 0; k < 9; k++) cx(0.12, 2.2, 0.12, mat(0x2A2B2D), 37.3 - k * 0.6, yP + 1.1, 32);   // portão
     // rampa circular (cilindro branco com faixas) da cobertura das garagens até a praça, e arquibancada em semicírculo
-    const mBranco = mat(0xEFEEEA), mFaixa = mat(0x9E9C97), yRot = degrau(yRua(1.4), 0.5), hRot = yRot - NPR;
-    const rampa = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 7.5, hRot, 48), mBranco); rampa.position.set(1.4, NPR + hRot / 2, 6); rampa.castShadow = rampa.receiveShadow = true; sg.add(rampa);
-    for (let k = 0; k < 5; k++) { const anel = new THREE.Mesh(new THREE.CylinderGeometry(7.56, 7.56, 0.35, 48, 1, true), mFaixa); anel.position.set(1.4, NPR + 1 + k * hRot / 5.5, 6); anel.rotation.z = 0.05; sg.add(anel); }
-    const tampa = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 7.5, 0.12, 48), mat(0x9C9B97)); tampa.position.set(1.4, yRot + 0.06, 6); sg.add(tampa);
-    const parap = new THREE.Mesh(new THREE.CylinderGeometry(7.6, 7.6, 1.0, 48, 1, true), mBranco); parap.position.set(1.4, yRot + 0.5, 6); sg.add(parap);
-    [8.6, 9.8, 11, 12.2].forEach((r, k) => { const h = (4 - k) * 0.9; const d = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 48, 1, false, Math.PI * 0.5, Math.PI), mat(k % 2 ? 0xE6E4DF : 0xD6D3CC)); d.position.set(1.4, NPR + h / 2, 6); d.receiveShadow = true; sg.add(d); });
+    const mBranco = mat(0xEFEEEA), mFaixa = mat(0x9E9C97), yRot = 0, hRot = yRot - NPR;
+    const rampa = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 7.5, hRot, 48), mBranco); rampa.position.set(PRACA[0], NPR + hRot / 2, PRACA[1] - 2); rampa.castShadow = rampa.receiveShadow = true; sg.add(rampa);
+    for (let k = 0; k < 5; k++) { const anel = new THREE.Mesh(new THREE.CylinderGeometry(7.56, 7.56, 0.35, 48, 1, true), mFaixa); anel.position.set(PRACA[0], NPR + 1 + k * hRot / 5.5, PRACA[1] - 2); anel.rotation.z = 0.05; sg.add(anel); }
+    const tampa = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 7.5, 0.12, 48), mat(0x9C9B97)); tampa.position.set(PRACA[0], yRot + 0.06, PRACA[1] - 2); sg.add(tampa);
+    const parap = new THREE.Mesh(new THREE.CylinderGeometry(7.6, 7.6, 1.0, 48, 1, true), mBranco); parap.position.set(PRACA[0], yRot + 0.5, PRACA[1] - 2); sg.add(parap);
+    [8.6, 9.8, 11, 12.2].forEach((r, k) => { const h = (4 - k) * 0.9; const d = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 48, 1, false, Math.PI * 0.5, Math.PI), mat(k % 2 ? 0xE6E4DF : 0xD6D3CC)); d.position.set(PRACA[0], NPR + h / 2, PRACA[1]); d.receiveShadow = true; sg.add(d); });
     const copas = [0x4F8A3C, 0x3F7A34, 0x6FA34A, 0xE8E4DA, 0xD9C94A, 0xB5553A, 0x8DBF5A];
     const arv = (x, z, y = hPlato(x, z), s = 1) => {
       cx(0.35 * s, 2.6 * s, 0.35 * s, mat(0x5A4330), x, y + 1.3 * s, z);
@@ -1304,16 +1319,9 @@ function iniciar(DATA) {
     for (const [w, d, x, z] of [[16, 0.15, -1.5, -29.9], [16, 0.15, -1.5, -20.1], [0.15, 10, -9.4, -25], [0.15, 10, 6.4, -25], [0.15, 10, -1.5, -25]]) cx(w, 0.03, d, mat(0xF2C94C), x, NPR + 0.26, z, false);
     const perg = (x, z, NIV = hPlato(x, z)) => { for (const [a, b] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) cx(0.25, 2.6, 0.25, mat(0x7A5136), x + a, NIV + 1.3, z + b); for (let k = -2; k <= 2; k += 0.5) cx(4.6, 0.16, 0.18, mat(0x8A5E3C), x, NIV + 2.7, z + k); };
     perg(48.5, 11.5); perg(-63, 6);
-    // caminhos e jardineiras escalonadas em volta das torres, escada e rampa em zigue-zague da rua até o platô
-    for (let x = -75; x < 75; x += 5) {
-      const xc = x + 2.5, hb = hPlato(xc, 11.2); if (Math.hypot(xc - 1.4, 11.2 - 6) < 12.5 || (xc < -5 && hb > NB2 + 0.5)) continue;
-      cx(5.05, 0.16, 2.2, mat(0xD9D5CC), xc, hb + 0.08, 11.2, false);                                   // calçada ao pé do arrimo
-      [[2, 0.8], [3.5, 1.6]].forEach(([dz, h]) => cx(5.05, h, 1.3, mat(0xEAE8E3), xc, hb + h / 2, 12.9 - dz - 1.2, true));
-    }
-    for (let k = 0; k < 3; k++) { const r = caixa(1.8, 0.25, 7.2, mat(0xD9D5CC), 0, 0, 0, true, sg); r.position.set(13.7 + (k % 2 ? 1.6 : -1.6), NIV + (k + 0.5) * (-NIV / 3), 9.2); r.rotation.x = (k % 2 ? 1 : -1) * 0.28; }
     // gramado do platô com árvores coloridas, fora das torres, quadras e deck
     const TORRES_XZ = { a: [22.3, -10.5], b: [52.5, -1.3], c: [-43.8, -23.4], d: [-15.6, -11.7], e: [36.9, -3.7], f: [-28.2, -20.7] };
-    const livre = (x, z) => !(Object.values(TORRES_XZ).some(([a, b]) => Math.hypot(x - a, z - b) < 15) || (x < -36 && z > -14 && z < 5) || (x > -10 && x < 7 && z < -17) || Math.hypot(x - 1.4, z - 6) < 13 || z > 9.5);
+    const livre = (x, z) => !(Object.values(TORRES_XZ).some(([a, b]) => Math.hypot(x - a, z - b) < 15) || (x < -36 && z > -14 && z < 5) || (x > -10 && x < 7 && z < -17) || Math.hypot(x - PRACA[0], z - PRACA[1]) < 14 || z > 2);
     for (let i = 0, n = 0; i < 400 && n < 45; i++) { const x = -72 + rnd() * 144, z = -26 + rnd() * 34; if (!livre(x, z)) continue; arv(x, z, hPlato(x, z), 0.55 + rnd() * 0.35); n++; }
     for (let i = 0; i < 40; i++) { const x = -72 + rnd() * 144, z = -38 + rnd() * 10; arv(x, z, hPlato(x, z), 0.8 + rnd() * 0.5); }
     // mata preservada ao fundo, árvores do paisagismo e casas do Castanho do outro lado da estrada
