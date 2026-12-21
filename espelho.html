@@ -48,7 +48,14 @@ a { color: inherit; }
 .solgrupo { align-items: center; gap: 8px; padding: 4px 6px 4px 14px; }
 .solgrupo input { width: 130px; accent-color: #FFC94D; }
 .solgrupo b { font: 600 12.5px 'JetBrains Mono', monospace; color: #FFD27A; white-space: nowrap; min-width: 118px; }
-@media (max-width: 900px) { .solgrupo input { width: 120px; } .solgrupo b { min-width: 0; } }
+.sol-linha, .sol-datas { display: flex; align-items: center; gap: 8px; }
+.sol-datas { gap: 2px; }
+@media (max-width: 900px) {
+  .filtros .solgrupo { flex-direction: column; align-items: stretch; align-self: stretch; gap: 6px; padding: 10px 12px; border-radius: 18px; overflow: visible; }
+  .solgrupo .sol-linha input { flex: 1; width: auto; min-width: 0; }
+  .solgrupo b { min-width: 0; font-size: 12px; }
+  .solgrupo .sol-datas button { flex: 1; }
+}
 .grupo button:not([aria-pressed="true"]):hover { color: var(--texto); }
 
 .legenda { position: fixed; z-index: 4; left: 18px; bottom: 18px; display: grid; gap: 6px; font-size: 12px; color: var(--sec); background: var(--painel); border: 1px solid var(--linha); border-radius: 12px; padding: 10px 12px; }
@@ -2307,8 +2314,8 @@ function iniciar(DATA) {
   };
   {
     const gr = document.createElement('div'); gr.className = 'grupo solgrupo'; gr.setAttribute('role', 'group');
-    gr.innerHTML = `<span aria-hidden="true">☀</span><input type="range" id="sol-hora" min="5.5" max="18.75" step="0.25" value="${solCfg.hora}" aria-label="Horário do sol"><b id="sol-txt"></b>` +
-      [['hoje', 'Hoje'], ['inverno', 'Inverno'], ['verao', 'Verão']].map(([k, t]) => `<button data-sd="${k}" aria-pressed="${solCfg.data === k}">${t}</button>`).join('');
+    gr.innerHTML = `<div class="sol-linha"><span aria-hidden="true">☀</span><input type="range" id="sol-hora" min="5.5" max="18.75" step="0.25" value="${solCfg.hora}" aria-label="Horário do sol"><b id="sol-txt"></b></div><div class="sol-datas">` +
+      [['hoje', 'Hoje'], ['inverno', 'Inverno'], ['verao', 'Verão']].map(([k, t]) => `<button data-sd="${k}" aria-pressed="${solCfg.data === k}">${t}</button>`).join('') + '</div>';
     $('#filtros').appendChild(gr);
     gr.querySelector('input').addEventListener('input', (ev) => { solCfg.hora = Number(ev.target.value); aplicarSol(); });
     gr.addEventListener('click', (ev) => {
