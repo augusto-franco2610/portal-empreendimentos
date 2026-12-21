@@ -316,6 +316,32 @@ const CONFIG = {
       { k: 'e', rot: 'Tipo E 40,18 m²', nome: /^Tipo E\b/ }
     ]
   },
+  'portal-dos-lirios': {
+    site: 'lirios', modelo: 'portalvvc', rotBloco: 'Torre', varanda: 'Varanda', extrasFixos: ['2 dorms'], soTabela: true,
+    // Torre única N-S (implantação do book da VVC, p. 8 e 9): 12 aptos por andar, 6 de cada lado do corredor, núcleo no meio.
+    // Numeração assumida (a confirmar com a VVC): 01 a 06 na face oeste (01 ao sul), 07 a 12 na face leste (07 ao norte);
+    // cantos 01, 06, 07 e 12 = plantas de 47 m² (PNE 50 m² no 01 e 12 do térreo ao 2º).
+    giroSol: Math.PI / 2, marcasSol: { centro: [0, 0], raio: 22 },
+    sol: { '1': { manha: ['7', '8', '9', '10', '11', '12'], tarde: ['1', '2', '3', '4', '5', '6'] } },
+    cam: { pos: [34, 22, 38], mob: [44, 30, 52], alvo: [0, 8, 0], max: 220 },
+    numUn: (a, f) => String(a).padStart(2, '0') + String(f).padStart(2, '0'),
+    nomeUn: (r) => `Apto ${String(r.andar).padStart(2, '0')}${String(r.final).padStart(2, '0')}`,
+    blocos: { '1': { andares: Array.from({ length: 15 }, (_, i) => String(i)), finais: Array.from({ length: 12 }, (_, i) => String(i + 1)) } },
+    plantas: [{ k: 'p45', rot: '45 m²', nome: /45 m/ }, { k: 'p47', rot: '47 m²', nome: /47 m/ }, { k: 'pne', rot: 'PNE 50 m²', nome: /PNE/ }]
+  },
+  'portal-dos-ipes': {
+    site: 'ipes', modelo: 'portalvvc', rotBloco: 'Torre', varanda: 'Varanda', extrasFixos: ['2 dorms'], soTabela: true,
+    // Torre única N-S (implantação do book da VVC, p. 8 e 9): 12 aptos por andar, 6 de cada lado do corredor, núcleo no meio.
+    // Numeração assumida (a confirmar com a VVC): 01 a 06 na face oeste (01 ao sul), 07 a 12 na face leste (07 ao norte);
+    // cantos 01, 06, 07 e 12 = plantas de 47 m² (PNE 50 m² no 01 e 12 do térreo ao 2º).
+    giroSol: Math.PI / 2, marcasSol: { centro: [0, 0], raio: 22 },
+    sol: { '1': { manha: ['7', '8', '9', '10', '11', '12'], tarde: ['1', '2', '3', '4', '5', '6'] } },
+    cam: { pos: [34, 22, 38], mob: [44, 30, 52], alvo: [0, 8, 0], max: 220 },
+    numUn: (a, f) => String(a).padStart(2, '0') + String(f).padStart(2, '0'),
+    nomeUn: (r) => `Apto ${String(r.andar).padStart(2, '0')}${String(r.final).padStart(2, '0')}`,
+    blocos: { '1': { andares: Array.from({ length: 15 }, (_, i) => String(i)), finais: Array.from({ length: 12 }, (_, i) => String(i + 1)) } },
+    plantas: [{ k: 'p45', rot: '45 m²', nome: /45 m/ }, { k: 'p47', rot: '47 m²', nome: /47 m/ }, { k: 'pne', rot: 'PNE 50 m²', nome: /PNE/ }]
+  },
   'brisas-do-japi': {
     modelo: 'brisas', rotBloco: 'Torre', varanda: 'Varanda',
     // Norte da implantação do book (seta aponta para baixo à direita): a fileira de baixo
@@ -585,6 +611,7 @@ function iniciar(DATA) {
   else if (cfg.modelo === 'villagio') montarVillagio();
   else if (cfg.modelo === 'valebosque') montarValeBosque();
   else if (cfg.modelo === 'lumy') montarLumy();
+  else if (cfg.modelo === 'portalvvc') montarPortalVVC();
   else {
   // lote: asfalto do estacionamento, gramados e calçadas
   caixa(32, 0.06, 36.5, mat(0x3A3C40), -5.8, 0.03, 4.9, false);
@@ -1577,6 +1604,151 @@ function iniciar(DATA) {
     const r = rotulo('Lumy Art'); r.position.set(P[8].x, topoF(9) + 12, Z(660)); r.scale.set(12, 4.5, 1); g.add(r);
   }
 
+
+  // ======================================================================
+  // Portal dos Lírios e Portal dos Ipês (VVC): 1 torre de térreo + 14 andares, 12 aptos por andar.
+  // Implantação dos books (p. 8 Lírios, p. 9 Ipês), norte para cima; coordenadas em px da página a 200 dpi.
+  // ======================================================================
+  function montarPortalVVC() {
+    ESC = 0.4; FH = 2.9;
+    Object.assign(sol.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, far: 200 }); sol.shadow.camera.updateProjectionMatrix();
+    const g = new THREE.Group(); g.scale.setScalar(ESC); scene.add(g);
+    const bloco = '1', bc = cfg.blocos[bloco]; blocosGrupo[bloco] = g;
+    const cx = (w, h, d, m, x, y, z, sombra = true) => caixa(w, h, d, m, x, y, z, sombra, g);
+    const LIR = cfg.site === 'lirios';
+    const SITE = LIR ? {
+      c: [1269, 676], s: 0.098,
+      grama: [[560, 1660, 300, 1180]],
+      asf: [[1060, 1202, 395, 1085], [1322, 1458, 440, 980], [1050, 1470, 950, 1090], [330, 880, 905, 1062]],
+      lote: [[940, 312], [1060, 312], [1037, 500], [917, 950], [775, 1010], [805, 830]],
+      rua: [[180, 330], [960, 1080]],
+      piscina: [985, 1018, 725, 845], salao: [948, 1038, 905, 1040], portaria: [632, 700, 975, 1035],
+      campo: [1420, 1630, 470, 582], churras: [[1470, 1510, 870, 905], [1255, 1300, 1040, 1075]],
+      nucleo: -1, nome: 'Portal dos Lírios', av: ['AV. GIUSTINIANO BORIN', 'nº 1.350 · Caxambu']
+    } : {
+      c: [563, 476], s: 0.1215,
+      grama: [[160, 880, 170, 1230]],
+      asf: [[387, 515, 232, 1200], [612, 740, 277, 720], [470, 732, 757, 810], [192, 387, 502, 577], [400, 560, 1100, 1320]],
+      lote: null, rua: [[360, 600], [1300, 1420]],
+      piscina: [185, 255, 590, 645], salao: [275, 365, 645, 735], portaria: [430, 480, 1095, 1150],
+      campo: [515, 687, 825, 930], churras: [[740, 775, 835, 870], [545, 585, 960, 995]],
+      nucleo: -1, nome: 'Portal dos Ipês', av: ['RUA RENATO BARATA', 'nº 212 · Jardim do Lírio']
+    };
+    const X = (px) => (px - SITE.c[0]) * SITE.s, Z = (py) => (py - SITE.c[1]) * SITE.s;
+    const ret = (r, m, h = 0.08, y = 0.04, sombra = false) => cx(X(r[1]) - X(r[0]), h, Z(r[3]) - Z(r[2]), m, (X(r[0]) + X(r[1])) / 2, y + h / 2 - 0.04, (Z(r[2]) + Z(r[3])) / 2, sombra);
+    const grama = mat(0x4E7A3E), asf = mat(0x3E4044), calc = mat(0xBDB6A8), faixa = mat(0xE8E8E8);
+    SITE.grama.forEach((r) => ret(r, grama, 0.06, 0.02));
+    SITE.asf.forEach((r) => ret(r, asf, 0.06, 0.06));
+    if (SITE.lote) {
+      const sh = new THREE.Shape(SITE.lote.map(([x, y]) => new THREE.Vector2(X(x), -Z(y))));
+      const me = new THREE.Mesh(new THREE.ShapeGeometry(sh), asf); me.rotation.x = -Math.PI / 2; me.position.y = 0.1; me.receiveShadow = true; g.add(me);
+    }
+    // rua de acesso
+    const [rx, ry] = SITE.rua; const ruaM = mat(0x2A2B2F);
+    cx(X(rx[1]) - X(rx[0]), 0.06, Z(ry[1]) - Z(ry[0]), ruaM, (X(rx[0]) + X(rx[1])) / 2, 0.05, (Z(ry[0]) + Z(ry[1])) / 2, false);
+    const pl = placa(SITE.av[0], SITE.av[1], '#FFD27A'); pl.position.set(X((rx[0] + rx[1]) / 2) * ESC, 4, Z((ry[0] + ry[1]) / 2) * ESC); pl.scale.set(11, 3.4, 1);
+    // vagas pintadas ao longo das faixas de asfalto ao lado da torre
+    const vagas = [];
+    SITE.asf.slice(0, 2).forEach((r) => { const w = X(r[1]) - X(r[0]); for (let z = Z(r[2]) + 1.5; z < Z(r[3]) - 1.5; z += 2.5) { vagas.push([X(r[0]) + 2.5, z]); if (w > 10) vagas.push([X(r[1]) - 2.5, z]); } });
+    vagas.forEach(([x, z]) => cx(5, 0.02, 0.08, faixa, x, 0.11, z, false));
+    // lazer
+    const agua = new THREE.MeshStandardMaterial({ color: C(0x37C3E6), emissive: C(0x0E5F7A), emissiveIntensity: 0.6, roughness: 0.08 });
+    const pi = SITE.piscina; ret([pi[0] - 12, pi[1] + 12, pi[2] - 20, pi[3] + 20], calc, 0.2, 0.05); ret(pi, agua, 0.24, 0.1);
+    ret(SITE.salao, mat(0xEDEAE4), 4, 0.05, true); ret([SITE.salao[0] - 4, SITE.salao[1] + 4, SITE.salao[2] - 4, SITE.salao[3] + 4], mat(0x6A6460), 0.3, 4.05, true);
+    ret(SITE.portaria, mat(0xEDEAE4), 3.2, 0.05, true); ret([SITE.portaria[0] - 5, SITE.portaria[1] + 5, SITE.portaria[2] - 5, SITE.portaria[3] + 5], mat(0x6A6460), 0.3, 3.25, true);
+    const cp = SITE.campo; ret(cp, mat(0x3F8F3A), 0.1, 0.08);
+    const cxC = (X(cp[0]) + X(cp[1])) / 2, czC = (Z(cp[2]) + Z(cp[3])) / 2, wC = X(cp[1]) - X(cp[0]), dC = Z(cp[3]) - Z(cp[2]);
+    cx(0.12, 0.02, dC - 1, faixa, cxC, 0.2, czC, false); cx(wC - 1, 0.02, 0.12, faixa, cxC, 0.2, czC - dC / 2 + 0.5, false); cx(wC - 1, 0.02, 0.12, faixa, cxC, 0.2, czC + dC / 2 - 0.5, false);
+    [cp[0] + 4, cp[1] - 4].forEach((x) => cx(0.3, 2, 3.5, mat(0xF2F2F2), X(x), 1, czC));
+    SITE.churras.forEach((r) => { ret(r, mat(0xD9D3C8), 2.6, 0.05, true); ret([r[0] - 3, r[1] + 3, r[2] - 3, r[3] + 3], mat(0x7A5A40), 0.25, 2.65, true); });
+    // árvores no contorno do terreno
+    const gr = SITE.grama[0];
+    for (let i = 0; i < 46; i++) {
+      const t = i / 46, lado = i % 4; let x, z;
+      if (lado === 0) { x = X(gr[0] + (gr[1] - gr[0]) * t); z = Z(gr[2]) + 2; } else if (lado === 1) { x = X(gr[1]) - 2; z = Z(gr[2] + (gr[3] - gr[2]) * t); }
+      else if (lado === 2) { x = X(gr[0] + (gr[1] - gr[0]) * t); z = Z(gr[3]) - 2; } else { x = X(gr[0]) + 2; z = Z(gr[2] + (gr[3] - gr[2]) * t); }
+      arvore(x * ESC, z * ESC, 0.9 + (i % 5) * 0.15);
+    }
+    for (let i = 0; i < 26; i++) { const a = i / 26 * Math.PI * 2, d = 75 + (i % 3) * 14; arvore(Math.cos(a) * d, Math.sin(a) * d, 1.1 + (i % 4) * 0.2); }
+
+    // ---- torre: 52 × 11 m, eixo N-S (−z = norte), corredor central, núcleo no meio ----
+    const L = 52, LW = 11, NUC = 3.6, A = (L - NUC) / 6, DP = (LW - 1.6) / 2, BASE = 0.35;
+    const yAnd = (a) => BASE + Number(a) * FH, H = 15 * FH;
+    const tl = texLajes(15);
+    const mBranco = mat(0xF0EEEA, { map: tl }), mCinza = mat(0xC9C5BE, { map: tl }), mTaupe = mat(0x8A7A6A, { map: tl }), mCorr = mat(0xD9D6D0);
+    const zIni = (k) => -L / 2 + k * A + (k >= 3 ? NUC : 0);
+    const P = {};                                         // final -> { x, z, w(x), d(z), face }
+    for (let k = 0; k < 6; k++) {
+      const z = zIni(k) + A / 2;
+      P[6 - k] = { x: -0.8 - DP / 2, z, w: DP, d: A, face: '-x' };
+      P[7 + k] = { x: 0.8 + DP / 2, z, w: DP, d: A, face: '+x' };
+    }
+    Object.entries(P).forEach(([f, p]) => {
+      const canto = ['1', '6', '7', '12'].includes(f);
+      cx(p.w, H, p.d - 0.06, canto ? mCinza : mBranco, p.x, BASE + H / 2, p.z);
+    });
+    cx(1.6, H, L, mCorr, 0, BASE + H / 2, 0);
+    // núcleo (escada + 3 elevadores), saliente na face oeste, coroado pela casa de máquinas
+    const nx = -LW / 2 - 1.2;
+    cx(LW + 2.4, H + 3.2, NUC, mTaupe, nx / 2 + 1.75, BASE + (H + 3.2) / 2, 0);
+    cx(LW + 0.4, 1.1, L + 0.4, mat(0xBDBAB4), 0, BASE + H + 0.55, 0);                              // platibanda
+    // faixas verticais taupe entre os aptos (como no render da fachada)
+    [-1, 1].forEach((sx) => [zIni(1), zIni(5)].forEach((z) => cx(0.35, H, 0.6, mTaupe, sx * (LW / 2 + 0.15), BASE + H / 2, z)));
+    // térreo: base cinza
+    cx(LW + 0.6, BASE, L + 0.6, mat(0x8E8F92), 0, BASE / 2, 0);
+    // calçada em volta da torre
+    cx(LW + 4, 0.1, L + 4, calc, 0, 0.09, 0, false);
+
+    // ---- unidades ----
+    const vidros = [], caixilhos = [], lajes = [], guardas = [], nichos = [];
+    const ROTF = { '-z': Math.PI, '+z': 0, '+x': Math.PI / 2, '-x': -Math.PI / 2 };
+    const W = (x, y, z, w, h, face, reg) => {
+      const n = { '-z': [0, -1], '+z': [0, 1], '+x': [1, 0], '-x': [-1, 0] }[face];
+      caixilhos.push([x + n[0] * 0.04, y, z + n[1] * 0.04, w + 0.14, h + 0.14, face]);
+      vidros.push([x + n[0] * 0.07, y, z + n[1] * 0.07, w, h, face, reg]);
+    };
+    bc.andares.forEach((andar) => {
+      const y0 = yAnd(andar);
+      bc.finais.forEach((final) => {
+        const u = porChave[`${bloco}|${andar}|${final}`]; if (!u) return;
+        const p = P[Number(final)]; if (!p) return;
+        const sx = p.face === '+x' ? 1 : -1, xf = p.x + sx * p.w / 2;
+        const reg = { bloco, andar, final, u, estado: estado(u), lado: 1, inst: [], grades: [] };
+        const zv = p.z - p.d * 0.18, zj = p.z + p.d * 0.28;
+        nichos.push([xf + sx * 0.02, y0 + FH / 2, zv, 3.2, FH - 0.25, p.face]);
+        W(xf, y0 + 1.1, zv, 1.9, 2.1, p.face, reg); W(xf, y0 + 1.6, zj, 1.2, 1.0, p.face, reg);
+        lajes.push([xf + sx * 0.6, y0 + 0.08, zv, 1.2, 0.16, 3.0]); guardas.push([xf + sx * 1.2, y0 + 0.65, zv, 3.0, p.face, reg]);
+        if (final === '6' || final === '7') W(p.x, y0 + 1.6, p.z - p.d / 2, 1.1, 1.0, '-z', reg);
+        if (final === '1' || final === '12') W(p.x, y0 + 1.6, p.z + p.d / 2, 1.1, 1.0, '+z', reg);
+        reg.normLocal = new THREE.Vector3(sx, 0, 0);
+        const pk = new THREE.Mesh(new THREE.BoxGeometry(p.w - 0.15, FH - 0.1, p.d - 0.15), new THREE.MeshBasicMaterial({ visible: false }));
+        pk.position.set(p.x, y0 + FH / 2, p.z); g.add(pk); pk.userData.reg = reg; pick.push(pk);
+        reg.pk = pk; reg.grupo = g; reg.normal = reg.normLocal.clone();
+        reg.sob = [[p.x, y0 + FH / 2, p.z, p.w + 0.3, FH - 0.08, p.d + 0.1]];
+        unidades.push(reg);
+      });
+    });
+    const plano = new THREE.PlaneGeometry(1, 1);
+    const posI = (arr, mesh, fn) => arr.forEach((a, i) => { fn(a); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix); });
+    const plan = ([x, y, z, w, hh, f]) => { dummy.position.set(x, y, z); dummy.rotation.set(0, ROTF[f], 0); dummy.scale.set(w, hh, 1); };
+    const mNicho = new THREE.InstancedMesh(plano, mat(0x5E5650, { roughness: 0.8 }), nichos.length); posI(nichos, mNicho, plan); g.add(mNicho);
+    const mCaix = new THREE.InstancedMesh(plano, mat(0x2E2A28, { roughness: 0.5 }), caixilhos.length); posI(caixilhos, mCaix, plan); g.add(mCaix);
+    const mVid = new THREE.InstancedMesh(plano, new THREE.MeshBasicMaterial({ toneMapped: false }), vidros.length); posI(vidros, mVid, plan);
+    vidros.forEach((v, i) => { v[6].inst.push(i); mVid.setColorAt(i, new THREE.Color(0x222222)); }); g.add(mVid);
+    const mLaje = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat(0xE8E5E0), lajes.length);
+    posI(lajes, mLaje, ([x, y, z, w, hh, d]) => { dummy.position.set(x, y, z); dummy.rotation.set(0, 0, 0); dummy.scale.set(w, hh, d); }); mLaje.castShadow = true; g.add(mLaje);
+    const mGuarda = new THREE.InstancedMesh(plano, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, side: THREE.DoubleSide, toneMapped: false, depthWrite: false }), guardas.length);
+    posI(guardas, mGuarda, ([x, y, z, w, f]) => { dummy.position.set(x, y, z); dummy.rotation.set(0, ROTF[f], 0); dummy.scale.set(w, 1.1, 1); });
+    guardas.forEach((gd, i) => { gd[5].grades.push(i); mGuarda.setColorAt(i, new THREE.Color(0xffffff)); }); g.add(mGuarda);
+    const sobs = unidades.flatMap((x) => x.sob.map((b) => [b, x]));
+    const mSob = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.72, toneMapped: false, depthWrite: false }), Math.max(1, sobs.length));
+    sobs.forEach(([[x, y, z, w, hh, d], rr], i) => { dummy.position.set(x, y, z); dummy.rotation.set(0, 0, 0); dummy.scale.set(w, hh, d); dummy.updateMatrix(); mSob.setMatrixAt(i, dummy.matrix); mSob.setColorAt(i, new THREE.Color(0xffffff)); rr.sobI = (rr.sobI || []).concat(i); });
+    mSob.visible = false; g.add(mSob);
+    torresInst.push({ bloco, mVid, mGuarda, mSob });
+    unidades.forEach((x) => { x.mVid = mVid; x.mGuarda = mGuarda; x.mSob = mSob; });
+    const r = placa(SITE.nome, 'VVC Construtora', '#FF9FB8'); g.remove(r); scene.remove(r); r.position.set(0, (H + 10) * ESC, 0); r.scale.set(11, 3.4, 1); scene.add(r);
+    const pN = placa('N ↑', 'norte', '#E6E6EA'); pN.position.set(0, 3, (-L / 2 - 10) * ESC); pN.scale.set(4.5, 1.4, 1);
+  }
   // ======================================================================
   // Gran Vic Niágara (VIC Engenharia, Vinhedo): 8 torres baixas, 4 aptos por andar.
   // Posições da implantação do book (página 16); 1 px da imagem (2000 px) ~ 0,087 m.
