@@ -45,6 +45,15 @@ a { color: inherit; }
 .grupo { display: flex; gap: 2px; padding: 4px; max-width: 100%; overflow-x: auto; scrollbar-width: none; border-radius: 999px; background: var(--painel); border: 1px solid var(--linha); backdrop-filter: blur(10px); }
 .grupo button { padding: 7px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: var(--sec); white-space: nowrap; }
 .grupo button[aria-pressed="true"] { background: var(--vinho); color: #fff; }
+.grupo.fixo { display: none; }
+.nfil { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 4px; border-radius: 9px; background: #FFD27A; color: #1A1A1A; font-size: 11px; font-weight: 800; }
+@media (min-width: 901px) {
+  .grupo.fixo { display: flex; }
+  .grupo.fixo button { color: var(--txt, #fff); }
+  .filtros.recolhido > .grupo:not(.fixo):not(.solgrupo) { display: none; }
+  .filtros:not(.recolhido) { max-height: 60vh; overflow-y: auto; }
+  html:not(.embed) .filtros { left: calc(50% - 190px); }
+}
 .solgrupo { align-items: center; gap: 8px; padding: 4px 6px 4px 14px; }
 .solgrupo input { width: 130px; accent-color: #FFC94D; }
 .solgrupo b { font: 600 12.5px 'JetBrains Mono', monospace; color: #FFD27A; white-space: nowrap; min-width: 118px; }
@@ -2242,6 +2251,20 @@ function iniciar(DATA) {
   ];
   filtro.cor = 'fachada';
   $('#filtros').innerHTML = grupos.filter(Boolean).map((gr) => `<div class="grupo" role="group">${gr.op.map(([v, t]) => `<button data-k="${gr.k}" data-v="${v}" aria-pressed="${filtro[gr.k] === v}">${esc(t)}</button>`).join('')}</div>`).join('');
+  // no computador os filtros ficam recolhidos numa linha (botão "Filtros" + barra do sol); no celular seguem abertos abaixo do 3D
+  {
+    const fil = $('#filtros'); fil.classList.add('recolhido');
+    const tg = document.createElement('div'); tg.className = 'grupo fixo'; tg.innerHTML = '<button id="fil-tg" aria-expanded="false"></button>'; fil.prepend(tg);
+    const rotulo = () => {
+      const ativos = [...fil.querySelectorAll('.grupo:not(.fixo):not(.solgrupo)')].filter((gr) => { const bs = gr.querySelectorAll('button[data-k]'); return bs.length && bs[0].getAttribute('aria-pressed') !== 'true'; }).length;
+      const aberto = !fil.classList.contains('recolhido');
+      $('#fil-tg').innerHTML = aberto ? '✕ Fechar filtros' : `☰ Filtros${ativos ? ` <span class="nfil">${ativos}</span>` : ''}`;
+      $('#fil-tg').setAttribute('aria-expanded', aberto); $('#fil-tg').setAttribute('aria-pressed', ativos > 0 && !aberto);
+    };
+    tg.addEventListener('click', () => { fil.classList.toggle('recolhido'); rotulo(); });
+    fil.addEventListener('click', () => setTimeout(rotulo, 0));
+    rotulo();
+  }
   $('#filtros').addEventListener('click', (ev) => {
     const b = ev.target.closest('button'); if (!b || !b.dataset.k) return;
     filtro[b.dataset.k] = b.dataset.v;
