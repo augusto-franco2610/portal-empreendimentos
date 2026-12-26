@@ -4,7 +4,12 @@
 <meta property="og:url" content="https://augusto-franco2610.github.io/portal-empreendimentos/"><meta property="og:image" content="https://augusto-franco2610.github.io/portal-empreendimentos/capa.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#06060A">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2306060A'/%3E%3Crect x='7' y='16' width='4' height='9' fill='%23fff'/%3E%3Crect x='14' y='11' width='4' height='14' fill='%23fff'/%3E%3Crect x='21' y='6' width='4' height='19' fill='%23E2365F'/%3E%3C/svg%3E">
-<style>*,*::before,*::after{box-sizing:border-box}html,body{margin:0;padding:0}</style></head><body><title>Portal de Empreendimentos</title>
+<style>*,*::before,*::after{box-sizing:border-box}html,body{margin:0;padding:0}.card .disp { display: flex; align-items: center; gap: 7px; margin: 8px 0 2px; font-size: 13.5px; color: inherit; }
+.card .disp i { width: 9px; height: 9px; border-radius: 50%; background: #2FB463; box-shadow: 0 0 0 3px rgba(47,180,99,.18); flex: none; }
+.card .disp b { font-weight: 800; font-size: 15px; }
+.card .disp span { opacity: .6; font-size: 12.5px; }
+.card .disp.zero i { background: #C9434D; box-shadow: 0 0 0 3px rgba(201,67,77,.18); }
+</style></head><body><title>Portal de Empreendimentos</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Montserrat:wght@400;500;600;700;800&display=swap">
 <style>
@@ -2140,6 +2145,8 @@ window.rotUn = (torre, numero, sep = ', unidade ') => (String(torre) === 'Casas'
   const DATA = window.PORTAL_DATA;
   // Faixa de preço sempre a partir das unidades disponíveis: mais barata e mais cara (atualiza sozinha a cada tabela ou mapa novo)
   (DATA.emps || []).forEach((e) => {
+    const us = e.unidades || [];
+    if (us.length) { e.disp_qtd = us.filter((u) => u.disponibilidade === 'Disponível').length; e.unid_qtd = us.length; }
     const precos = (e.unidades || []).filter((u) => u.disponibilidade === 'Disponível' && Number(u.preco) > 0).map((u) => Number(u.preco));
     if (!precos.length) return;
     e.preco_min = Math.min(...precos);
@@ -2446,7 +2453,7 @@ window.rotUn = (torre, numero, sep = ', unidade ') => (String(torre) === 'Casas'
 
   // ================= Catálogo =================
   function faixaPreco(e) {
-    if (e.preco_auto) return { v: e.preco_max !== e.preco_min ? `${Rk(e.preco_min)} a ${Rk(e.preco_max)}` : `${Rk(e.preco_min)}`, n: `Mais barata e mais cara entre as ${e.preco_auto} unidades disponíveis` };
+    if (e.preco_auto) return { v: e.preco_max !== e.preco_min ? `${Rk(e.preco_min)} a ${Rk(e.preco_max)}` : `${Rk(e.preco_min)}`, n: 'Mais barata e mais cara entre as disponíveis' };
     if (e.preco_min && e.preco_max && e.preco_max !== e.preco_min) return { v: `${Rk(e.preco_min)} a ${Rk(e.preco_max)}`, n: e.preco_fonte ? 'Referência, veja a origem na página' : '' };
     if (e.preco_min) return { v: `A partir de ${Rk(e.preco_min)}`, n: 'Valor de referência, não é tabela oficial' };
     if (e.avaliacao_min) return { v: e.avaliacao_max !== e.avaliacao_min ? `Avaliação ${Rk(e.avaliacao_min)} a ${Rk(e.avaliacao_max)}` : `Avaliação ${Rk(e.avaliacao_min)}`, n: 'Avaliação Caixa, sem tabela de venda' };
@@ -2465,6 +2472,7 @@ window.rotUn = (torre, numero, sep = ', unidade ') => (String(torre) === 'Casas'
         <h3><a href="#/e/${esc(e.slug)}">${esc(e.nome)}</a></h3>
         <p class="onde">${esc([e.incorporadora, [e.bairro, e.cidade].filter(Boolean).join(', ')].filter(Boolean).join(' — ') || 'Dados de localização pendentes')}</p>
         <p class="preco">${esc(fp.v)}${fp.n ? `<small>${esc(fp.n)}</small>` : ''}</p>
+        ${e.unid_qtd ? `<p class="disp${e.disp_qtd ? '' : ' zero'}"><i></i>${e.disp_qtd ? `<b>${e.disp_qtd}</b> ${e.disp_qtd === 1 ? 'unidade disponível' : 'unidades disponíveis'}` : '<b>Nenhuma</b> unidade disponível'}</p>` : ''}
         ${e.area_min ? `<dl class="specs">
           <div><dt>Área</dt><dd>${esc(intervalo(e.area_min, e.area_max, m2))}</dd></div>
           <div><dt>Dorms</dt><dd>${esc(intervalo(e.dorm_min, e.dorm_max) ?? '—')}</dd></div>
